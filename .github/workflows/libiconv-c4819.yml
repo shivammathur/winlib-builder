@@ -1,0 +1,62 @@
+name: Validate libiconv C4819
+on:
+  push:
+    branches: [fix/libiconv-c4819]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: ${{ matrix.toolset }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {vs: 14, toolset: v140, version: '14.0', arch: x64, platform: x64, runner: windows-2025-vs2026, sdk: '10.0.26100.0', legacy: true, native: true}
+          - {vs: 16, toolset: v142, version: '14.2', arch: x64, platform: x64, runner: windows-2022, sdk: '10.0.19041.0', legacy: false, native: false}
+          - {vs: 16, toolset: v142, version: '14.2', arch: x86, platform: Win32, runner: windows-2022, sdk: '10.0.19041.0', legacy: false, native: false}
+          - {vs: 17, toolset: v143, version: '14.4', arch: x64, platform: x64, runner: windows-2022, sdk: '10.0.22621.0', legacy: false, native: false}
+          - {vs: 17, toolset: v143, version: '14.4', arch: x86, platform: Win32, runner: windows-2022, sdk: '10.0.22621.0', legacy: false, native: false}
+          - {vs: 18, toolset: v145, version: '14.5', arch: x64, platform: x64, runner: windows-2025-vs2026, sdk: '10.0.26100.0', legacy: false, native: true}
+          - {vs: 18, toolset: v145, version: '14.5', arch: x86, platform: Win32, runner: windows-2025-vs2026, sdk: '10.0.26100.0', legacy: false, native: true}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: winlib-builder
+      - uses: actions/checkout@v5
+        with:
+          repository: winlibs/libiconv
+          ref: accac417318a3eef7402685a268cab8037e62ba1
+          path: libiconv
+      - name: Install the VS 2015 compiler
+        if: matrix.legacy
+        run: |
+          $install = & vswhere -latest -products '*' -property installationPath
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+          $process = Start-Process $installer -ArgumentList @('modify', '--installPath', "`"$install`"", '--add', 'Microsoft.VisualStudio.Component.VC.140', '--quiet', '--norestart', '--wait') -Wait -PassThru
+          if ($process.ExitCode -notin 0, 3010) { throw "VS installer exited $($process.ExitCode)" }
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+          toolset: ${{ matrix.version }}
+          sdk: ${{ matrix.sdk }}
+      - uses: microsoft/setup-msbuild@v2
+      - name: Reproduce, build both fixes, and test consumers
+        env:
+          TEST_NATIVE_CODE_PAGE: ${{ matrix.native }}
+        run: >-
+          ./winlib-builder/scripts/libiconv-c4819/validate.ps1
+          -Vs ${{ matrix.vs }} -Toolset '${{ matrix.toolset }}'
+          -Platform '${{ matrix.platform }}' -Sdk '${{ matrix.sdk }}'
+      - name: Upload binaries and validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: libiconv-c4819-${{ matrix.toolset }}-${{ matrix.arch }}
+          path: results
+          if-no-files-found: error
