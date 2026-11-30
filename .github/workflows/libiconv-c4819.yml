@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {vs: 14, toolset: v140, version: '14.0', arch: x64, platform: x64, runner: windows-2025-vs2026, sdk: '10.0.26100.0', legacy: true, native: true}
+          - {vs: 14, toolset: v140, version: '14.0', arch: x64, platform: x64, runner: windows-2022, sdk: '10.0.19041.0', legacy: true, native: false}
           - {vs: 16, toolset: v142, version: '14.2', arch: x64, platform: x64, runner: windows-2022, sdk: '10.0.19041.0', legacy: false, native: false}
           - {vs: 16, toolset: v142, version: '14.2', arch: x86, platform: Win32, runner: windows-2022, sdk: '10.0.19041.0', legacy: false, native: false}
           - {vs: 17, toolset: v143, version: '14.4', arch: x64, platform: x64, runner: windows-2022, sdk: '10.0.22621.0', legacy: false, native: false}
