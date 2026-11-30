@@ -37,8 +37,10 @@ jobs:
         if: matrix.legacy
         run: |
           $install = & vswhere -latest -products '*' -property installationPath
-          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
-          $process = Start-Process $installer -ArgumentList @('modify', '--installPath', "`"$install`"", '--add', 'Microsoft.VisualStudio.Component.VC.140', '--quiet', '--norestart', '--wait') -Wait -PassThru
+          New-Item -ItemType Directory -Force results | Out-Null
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
+          $process = Start-Process $installer -ArgumentList @('modify', '--installPath', "`"$install`"", '--add', 'Microsoft.VisualStudio.Component.VC.140', '--quiet', '--norestart') -Wait -PassThru
+          Get-ChildItem "$env:TEMP/dd_*.log" | Copy-Item -Destination results
           if ($process.ExitCode -notin 0, 3010) { throw "VS installer exited $($process.ExitCode)" }
       - uses: ilammy/msvc-dev-cmd@v1
         with:
