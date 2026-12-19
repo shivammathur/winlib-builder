@@ -8,6 +8,7 @@ import shutil
 import struct
 import subprocess as sp
 import sys
+import tarfile
 import traceback
 import xml.etree.ElementTree as ET
 
@@ -49,7 +50,23 @@ def unpack(name):
     run('curl.exe', '-fsSL', '--retry', '3', '--max-time', '360', spec['url'], '-o', package)
     if sha(package) != spec['sha256']:
         raise ValueError('Unexpected source digest for ' + name)
-    run('tar.exe', '-xf', package, '--strip-components', '1', '-C', source)
+    print('Extracting', name, flush=True)
+    if spec['url'].endswith(('.tar.bz2', '.tar.xz')):
+        # bsdtar on the Windows runners can stall on these legacy archives.
+        with tarfile.open(package) as archive:
+            for member in archive:
+                if not member.isfile():
+                    continue
+                relative = member.name.partition('/')[2]
+                path = (source / relative).resolve()
+                if not relative or not path.is_relative_to(source.resolve()):
+                    raise ValueError('Unsafe archive member ' + member.name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with archive.extractfile(member) as src, path.open('wb') as dst:
+                    shutil.copyfileobj(src, dst)
+    else:
+        run('tar.exe', '-xf', package, '--strip-components', '1', '-C', source)
+    print('Compiling', name, flush=True)
     os.chdir(source)
 
 
