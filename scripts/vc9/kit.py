@@ -29,7 +29,7 @@ def assemble(inputs, kit, series, reference):
     groups = ['base', 'text', 'graphics', 'clients', 'xml', 'xmldebug', 'xsltdll', 'icu', 'ldap', 'pq',
               'net' + key, 'png' + key]
     groups += ['mpir53'] if key == '53' else ['mpir', 'vpx']
-    groups.extend(['spelling', 'firebird', 'snmp'])
+    groups.extend(['spelling', 'firebird', 'snmp', 'apache'])
     files = {}
     deps = kit / 'deps'
     deps.mkdir(parents=True)
@@ -40,6 +40,8 @@ def assemble(inputs, kit, series, reference):
             if not file.is_file():
                 continue
             package, rel = file.relative_to(source).as_posix().split('/', 1)
+            if package == 'apache-2.3.13' and series == '5.3':
+                continue
             name = rel.lower()
             if not selected(group, package, name):
                 continue

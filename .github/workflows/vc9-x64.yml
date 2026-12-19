@@ -6,25 +6,78 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  build:
-    runs-on: windows-2022
+  kit:
+    runs-on: ubuntu-latest
+    name: Assemble PHP ${{ matrix.series }} dependencies
     strategy:
       fail-fast: false
       matrix:
-        group: [apache]
-    name: VC9 x64 / ${{ matrix.group }}
+        series: ['53', '54']
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Compile, link and run x64 tests
-        shell: pwsh
-        run: ./scripts/vc9/setup.ps1 ${{ matrix.group }}
-      - uses: actions/upload-artifact@v7
-        if: always() && hashFiles('out/**') != ''
+      - uses: actions/download-artifact@v7
         with:
-          name: vc9-x64-${{ matrix.group }}
-          path: out/
+          pattern: vc9-x64-!(xml)
+          path: inputs
+          run-id: 50434740606
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-snmp
+          path: inputs/vc9-x64-snmp
+          run-id: 50436902255
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-firebird
+          path: inputs/vc9-x64-firebird
+          run-id: 50436902255
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-apache
+          path: inputs/vc9-x64-apache
+          run-id: 50437221262
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-ldap
+          path: inputs/vc9-x64-ldap
+          run-id: 50434564928
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-pq
+          path: inputs/vc9-x64-pq
+          run-id: 50434464823
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-mpir53
+          path: inputs/vc9-x64-mpir53
+          run-id: 50435333748
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-xml
+          path: inputs/vc9-x64-xml
+          run-id: 50435486086
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-spelling
+          path: inputs/vc9-x64-spelling
+          run-id: 50436660474
+          github-token: ${{ github.token }}
+      - name: Check the x64 binaries and compare with the x86 SDK
+        run: python3 scripts/vc9/kit.py ${{ matrix.series }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deps-5.${{ matrix.series == '53' && '3' || '4' }}-vc9-x64-partial
+          path: kit/
           if-no-files-found: error
