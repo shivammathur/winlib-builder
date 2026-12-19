@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           path: openldap
-          repository: winlibs/openldap
+          repository: shivammathur/openldap
           ref: ${{github.event.inputs.version}}
       - name: Compute virtual inputs
         id: virtuals

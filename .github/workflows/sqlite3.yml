@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           path: sqlite3
-          repository: winlibs/sqlite3
+          repository: shivammathur/sqlite3
           ref: ${{github.event.inputs.version}}
       - name: Compute virtual inputs
         id: virtuals
