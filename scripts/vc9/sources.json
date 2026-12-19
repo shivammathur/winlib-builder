@@ -71,9 +71,17 @@
     "sha256": "833687dba327a285184f2afc4de84d8a72d9fde36f2290b64c567d3ffe298183",
     "url": "https://codeload.github.com/winlibs/libmcrypt/zip/66b2b5abaaffb5df035c5a8f8dc3d6d04d999fed"
   },
+  "libpng-1.2.29": {
+    "sha256": "b65669fe89543d908331e1d300cbd24c3c7879271cf4f3b9bdb9dd1462e8e63e",
+    "url": "https://codeload.github.com/pnggroup/libpng/zip/247e2305810068eb340142edea49d54f47f11538"
+  },
   "libpng-1.2.50": {
     "sha256": "7ec2c0fbef96f23321f4846075d0982251292ad02f4aae2f8ff93fb832266faa",
     "url": "https://codeload.github.com/winlibs/libpng/zip/2349826cf3faf12fca6ea88975d6353a008b5dc5"
+  },
+  "libpng-1.4.12": {
+    "sha256": "9ae3f6eb0f965f889a3f21054496e46881608ecf80d43e420970e5500ed4a162",
+    "url": "https://codeload.github.com/pnggroup/libpng/zip/49284edeff12e08d485e2546411f50142160bf3e"
   },
   "libpq-8.3.6": {
     "sha256": "fd0239849839227649e2f472a1ffeab87f9eedc75a1d11c803dde65b109d7479",

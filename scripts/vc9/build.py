@@ -686,6 +686,21 @@ ldap_free_urldesc(url);return sizeof(ber_socket_t)!=8;}""",
           ['/I' + str(INC / 'openldap')])
 
 
+def png_dll():
+    # The standalone DLLs in the frozen SDKs predate their 1.2.50 static headers.
+    version = Path.cwd().name.split('-')[-1]
+    sources = [x for x in Path('.').glob('png*.c') if x.stem not in ('pnggccrd', 'pngvcrd', 'pngtest')]
+    for suffix in ('', '_debug'):
+        name = 'libpng' + suffix
+        flags = ['/DPNG_BUILD_DLL', '/DPNG_NO_MODULEDEF']
+        shared(name, objects(name, sources, flags, bool(suffix)), 'zlib_a.lib')
+    smoke("""#define PNG_USE_DLL
+#include <png.h>
+#include <string.h>
+int main(void) {return strcmp(png_get_libpng_ver(NULL), "VERSION_STRING");}""".replace('VERSION_STRING', version),
+          'libpng.lib', ['/I' + str(Path.cwd())])
+
+
 GROUPS = {'base': [('zlib-1.2.7', zlib), ('libbz2-1.0.6', bzip), ('dirent-20080629', dirent), ('libjpeg-8d', jpeg)]}
 
 
@@ -717,6 +732,10 @@ GROUPS['vpx'] = [('libvpx-0.9.2', vpx)]
 
 
 GROUPS['ldap'] = [('cyrus-sasl-2.1.23', sasl), ('openssl-0.9.8zf', ssl), ('openldap-2.3.42', ldap)]
+
+
+GROUPS['png53'] = [('zlib-1.2.7', zlib), ('libpng-1.4.12', png_dll)]
+GROUPS['png54'] = [('zlib-1.2.7', zlib), ('libpng-1.2.29', png_dll)]
 
 
 def inventory():

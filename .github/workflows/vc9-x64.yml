@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [graphics, xml, icu, mpir]
+        group: [png53, png54]
     name: VC9 x64 / ${{ matrix.group }}
     steps:
       - uses: actions/checkout@v6
