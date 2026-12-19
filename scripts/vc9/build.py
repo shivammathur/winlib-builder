@@ -448,6 +448,65 @@ if(ffi_prep_cif(&cif,FFI_DEFAULT_ABI,1,&ffi_type_sint,a)!=FFI_OK)return 1;
 ffi_call(&cif,FFI_FN(increment),&result,v);return result!=42;}""", 'libffi.lib', ['/DFFI_BUILDING'])
 
 
+def mpir():
+    from collections import defaultdict
+    run('cmd', '/c', 'prebuild.bat', 'gc', 'x64', cwd='build.vc9')
+    headers('mpir.h gmp.h', INC / 'mpir')
+    dirs = defaultdict(list)
+    for source in project('build.vc9/lib_mpir_gc/lib_mpir_gc.vcproj'):
+        dirs[source.parent].append(source)
+    objs = []
+    for i, files in enumerate(dirs.values()):
+        objs.extend(objects('mpir-' + str(i), files, ['/I.', '/D_LIB', '/DHAVE_CONFIG_H']))
+    Path('objects.lst').write_text('\n'.join(str(p) for p in objs))
+    run('lib', '/nologo', '/machine:x64', '/out:' + str(LIB / 'mpir_a.lib'), '@objects.lst')
+    smoke("""#include <mpir/mpir.h>
+int main(void) {mpz_t a; int bad; mpz_init_set_ui(a,6); mpz_mul_ui(a,a,7);
+bad=mpz_cmp_ui(a,42);mpz_clear(a);return bad || GMP_LIMB_BITS!=64;}""", 'mpir_a.lib')
+
+
+def icu():
+    os.chdir('source')
+    # ICU bundles its little-endian data archive. Link that full data set into
+    # a data-only DLL, using the aligned COFF representation used by genccode.
+    data = Path('data/in/icudt49l.dat').read_bytes()
+    if data[2:4] != b'\xda\x27' or data[8] or len(data) < 10000000:
+        raise ValueError('Expected full little-endian ICU 49 data')
+    symbol = b'icudt49_dat\0'
+    header = struct.pack('<HHIIIHH', 0x8664, 1, 0, 60 + len(data), 1, 0, 0)
+    section = struct.pack('<8sIIIIIIHHI', b'.rdata', 0, 0, len(data), 60, 0, 0, 0, 0, 0x40500040)
+    entry = struct.pack('<IIIhHBBI', 0, 4, 0, 1, 0, 2, 0, 4 + len(symbol))
+    Path('icudt49.obj').write_bytes(header + section + data + entry + symbol)
+    run('link', '/dll', '/machine:x64', '/noentry', '/export:icudt49_dat,DATA',
+        '/out:' + str(BIN / 'icudt49.dll'), '/implib:' + str(LIB / 'icudt.lib'), 'icudt49.obj')
+    components = [('common','uc','COMMON'), ('i18n','in','I18N'), ('io','io','IO'),
+                  ('layout','le','LAYOUT'), ('layoutex','lx','LAYOUTEX'), ('tools/toolutil','tu','TOOLUTIL')]
+    includes = ['/I' + str(Path(d).resolve()) for d, _, _ in components]
+    libs = ['icudt.lib', 'advapi32.lib', 'user32.lib', 'kernel32.lib']
+    for sub, short, macro in components:
+        folder = Path(sub)
+        proj = next(folder.glob('*.vcxproj'))
+        files = [folder / node.get('Include') for node in ET.parse(proj).findall('.//{*}ClCompile[@Include]')]
+        for h in (folder / 'unicode').glob('*.h'):
+            copy(h, INC / 'unicode' / h.name)
+        name = 'icu' + short
+        flags = includes + ['/EHsc', '/DWIN64', '/DU_ATTRIBUTE_DEPRECATED=', '/DU_' + macro + '_IMPLEMENTATION']
+        obj = objects(name, files, flags)
+        Path('objects.lst').write_text('\n'.join(str(p) for p in obj))
+        dll = BIN / (name + '49.dll')
+        run('link', '/nologo', '/dll', '/manifest', '/machine:x64', '/out:' + str(dll),
+            '/implib:' + str(LIB / (name + '.lib')), '@objects.lst', *libs)
+        manifest(dll)
+        libs.append(name + '.lib')
+        print('Built', name, flush=True)
+    smoke("""#include <unicode/ucol.h>
+#include <unicode/uversion.h>
+int main(void) {UVersionInfo v; UErrorCode error=U_ZERO_ERROR;
+UCollator *c=ucol_open("en_US",&error);u_getVersion(v);
+if (!c || U_FAILURE(error)) return 1; ucol_close(c);
+return v[0]!=49||v[1]!=1||v[2]!=2;}""", 'icuuc.lib icuin.lib icudt.lib')
+
+
 GROUPS = {'base': [('zlib-1.2.7', zlib), ('libbz2-1.0.6', bzip), ('dirent-20080629', dirent), ('libjpeg-8d', jpeg)]}
 
 
@@ -464,6 +523,10 @@ GROUPS['xml'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
                  ('libxml2-2.7.8', xml), ('libxslt-1.1.27', xslt)]
 GROUPS['clients'] = [('imap-2007e', imap), ('net-snmp-5.4.2.1', snmp), ('libffi-3.0.11', ffi)]
 GROUPS['pq'] = [('openssl-0.9.8zf', ssl), ('libpq-8.3.6', pq)]
+
+
+GROUPS['icu'] = [('icu4c-49.1.2', icu)]
+GROUPS['mpir'] = [('mpir-2.5.1', mpir)]
 
 
 def inventory():
