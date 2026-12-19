@@ -29,8 +29,8 @@ os.environ['LIB'] = str(LIB) + os.pathsep + os.environ['LIB']
 os.environ['CPU'] = 'AMD64'
 
 
-def run(*cmd, cwd=None):
-    r = sp.run([str(c) for c in cmd], cwd=cwd, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.STDOUT, timeout=600, check=False)
+def run(*cmd, cwd=None, timeout=600):
+    r = sp.run([str(c) for c in cmd], cwd=cwd, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.STDOUT, timeout=timeout, check=False)
     log = r.stdout.decode(errors='replace')
     if r.returncode:
         print('Failed:', *cmd[:9], 'exit', r.returncode)
@@ -86,7 +86,7 @@ def headers(files, dest=INC):
         copy(f, dest / Path(f).name)
 
 
-def objects(tag, sources, flags=(), debug=False):
+def objects(tag, sources, flags=(), debug=False, timeout=600):
     folder = Path.cwd() / ('obj-' + tag)
     folder.mkdir(exist_ok=True)
     if isinstance(sources, str):
@@ -94,9 +94,10 @@ def objects(tag, sources, flags=(), debug=False):
     if not sources:
         raise ValueError('No input sources')
     for i in range(0, len(sources), 32):
+        print('Compiling', tag, i+1, 'through', min(i+32, len(sources)), flush=True)
         run('cl', '/c', '/MP4', '/DWIN32', '/D_CRT_SECURE_NO_WARNINGS',
             *(['/MDd', '/Od', '/D_DEBUG'] if debug else ['/MD', '/O2', '/DNDEBUG']),
-            '/Z7', '/Fo' + str(folder) + '\\', *flags, *sources[i:i+32])
+            '/Z7', '/Fo' + str(folder) + '\\', *flags, *sources[i:i+32], timeout=timeout)
     result = list(folder.glob('*.obj'))
     if len(result) != len(sources):
         raise ValueError(f'{tag}: {len(result)} objects from {len(sources)} sources')
@@ -623,7 +624,7 @@ def glib():
     projdir = Path('build/win32/vs9')
     macros = {x.get('Name'): x.get('Value') for x in ET.parse(projdir / 'glib.vsprops').iter('UserMacro')}
     inc = INC / 'glib-2.0'
-    flags = ['/I.', '/Iglib/pcre', '/Iglib', '/Igmodule', '/Igobject', '/Igio', '/DHAVE_CONFIG_H', '/D_WIN32_WINNT=0x0600',
+    flags = ['/I.', '/Iglib', '/Igmodule', '/Igio', '/DHAVE_CONFIG_H', '/D_WIN32_WINNT=0x0600',
              '/DGLIB_VERSION_MIN_REQUIRED=GLIB_VERSION_2_34',
              '/DLIBDIR="/irrelevant/lib"']
     libs = ['libintl.lib', 'libiconv.lib', 'advapi32.lib', 'user32.lib', 'shell32.lib',
@@ -639,9 +640,11 @@ def glib():
             macro = 'GlibGenerate' + part.capitalize() + 'Def' + ('W64' if part in ('glib', 'gmodule') else '')
             args = macros[macro].split('&& cl ')[1].split('>>')[0].split()
             deffile = (projdir / (part + '.def')).resolve()
-            symbols = sp.check_output(['cl', '/nologo', '/TC', *args], cwd=projdir)
+            args = [a for a in args if not a.startswith('-DG_GNUC_')]
+            symbols = sp.check_output(['cl', '/nologo', '/TC', *args], cwd=projdir, stdin=sp.DEVNULL, timeout=45)
             deffile.write_bytes(b'EXPORTS\r\n' + symbols)
-        obj = objects(part, project(p), flags + opts)
+        print('Prepared exports', part, deffile.stat().st_size, flush=True)
+        obj = objects(part, project(p), flags + opts + ['/Od'], timeout=95)
         if part == 'gobject':
             libs.append('libffi.lib')
         if part == 'gio':
@@ -655,6 +658,8 @@ def glib():
         for h in Path(part).glob('*.h'):
             copy(h, inc / part / h.name)
         print('Built', part, flush=True)
+    for h in Path('glib/deprecated').glob('*.h'):
+        copy(h, inc / 'glib/deprecated' / h.name)
     headers('glib/glib.h glib/glibconfig.h glib/glib-unix.h glib/glib-object.h gmodule/gmodule.h', inc)
     copy('glib/glibconfig.h', LIB / 'glib-2.0/include/glibconfig.h')
     smoke("""#include <glib.h>
@@ -666,7 +671,7 @@ return sizeof(gsize)!=8 || glib_major_version!=2 || glib_minor_version!=34 || gl
 def enchant():
     headers('src/enchant.h')
     flags = ['/I' + str(INC / 'glib-2.0'), '/Isrc', '/Isrc/ispell', '/Isrc/myspell', '/D_ENCHANT_BUILD=1',
-             '/D_WINDOWS', '/D_USRDLL', '/DHUNSPELL_STATIC', '/EHsc']
+             '/D_WINDOWS', '/D_USRDLL', '/DHUNSPELL_STATIC', '/EHsc', '/DENCHANT_VERSION_STRING="1.6.0"']
     libs = ['glib-2.0.lib', 'gmodule-2.0.lib', 'user32.lib', 'advapi32.lib', 'shell32.lib', 'ole32.lib', 'shlwapi.lib']
     for name in ['libenchant', 'libenchant_ispell', 'libenchant_myspell']:
         p = Path('msvc') / (name + '.vcproj')
@@ -677,8 +682,9 @@ def enchant():
         shared(name, objects(name, files, flags), *libs)
         if name == 'libenchant':
             libs.append(name + '.lib')
-    smoke("""#include <enchant.h>
-int main(void) {EnchantBroker *b=enchant_broker_init();if(!b)return 1;enchant_broker_free(b);return 0;}""",
+    smoke("""#include <string.h>
+#include <enchant.h>
+int main(void) {EnchantBroker *b=enchant_broker_init();if(!b)return 1;enchant_broker_free(b);return strcmp(enchant_get_version(), "1.6.0");}""",
           'libenchant.lib', ['/I' + str(INC / 'glib-2.0')])
 
 
