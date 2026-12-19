@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [spelling, firebird]
+        group: [firebird, snmp]
     name: VC9 x64 / ${{ matrix.group }}
     steps:
       - uses: actions/checkout@v6

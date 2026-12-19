@@ -480,7 +480,19 @@ def snmp():
     text = config.read_text().replace('#define vsnprintf _vsnprintf', '''#include <stdio.h>
 #define HAVE_UINTPTR_T 1
 #define HAVE_INTPTR_T 1''')
+    text = text.replace('/* #undef NETSNMP_USE_OPENSSL */', '#define NETSNMP_USE_OPENSSL 1')
     config.write_text(text)
+    # PHP supplies DIR, the Win32 syslog API and a pointer-sized ssize_t.
+    root = Path('include/net-snmp')
+    types = root / 'types.h'
+    types.write_text(types.read_text().replace('#ifndef HAVE_SSIZE_T',
+                     '#if defined(_WIN64) && !defined(ssize_t) && !defined(HAVE_SSIZE_T)\ntypedef __int64 ssize_t;\n#elif !defined(HAVE_SSIZE_T) && !defined(ssize_t)'))
+    directory = root / 'library/system.h'
+    directory.write_text(directory.read_text().replace('#ifndef HAVE_DIRENT_H',
+                         '#if !defined(HAVE_DIRENT_H) && !defined(PHP_WIN32)'))
+    logging = root / 'library/snmp_logging.h'
+    logging.write_text(logging.read_text().replace('#include <syslog.h>',
+                       '#ifdef PHP_WIN32\n#include <win32/syslog.h>\n#else\n#include <syslog.h>\n#endif'))
     copy('include/net-snmp', INC / 'net-snmp')
     copy('win32/net-snmp', INC / 'net-snmp')
     os.chdir('win32/libsnmp')
@@ -754,8 +766,13 @@ def firebird():
     copy(sdk_headers('interbase'), INC / 'interbase')
     for name in ['fbclient', 'ib_util']:
         exports = Path('builds/win32/defs') / (name + '.def')
-        run('lib', '/nologo', '/machine:x64', '/name:' + name + '.dll',
-            '/def:' + str(exports), '/out:' + str(LIB / (name + '_ms.lib')))
+        # Use name imports from the vendor .def, omitting the three Win32 cdecl aliases.
+        public = [line.split()[0] for line in exports.read_text().split('EXPORTS', 1)[1].splitlines()
+                  if line.strip() and not line.lstrip().startswith(';') and '=' not in line]
+        named = Path(name + '.def')
+        named.write_text('LIBRARY ' + name + '.dll\nEXPORTS\n' + '\n'.join(public) + '\n')
+        run('lib', '/nologo', '/machine:x64', '/def:' + str(named),
+            '/out:' + str(LIB / (name + '_ms.lib')))
     Path('fb.c').write_text("""#include <windows.h>
 #include <interbase/ibase.h>
 #include <interbase/ib_util.h>
@@ -766,7 +783,7 @@ int main(void){char v[1024];isc_get_client_version(v);return !ib_util_malloc(16)
     machine(Path('fb.exe'))
     imports = run('dumpbin', '/imports', 'fb.exe').lower()
     if not all(item in imports for item in ['fbclient.dll', 'ib_util.dll', 'isc_get_client_version', 'ib_util_malloc']):
-        raise ValueError('Firebird client import mismatch')
+        raise ValueError('Firebird client import mismatch: ' + imports[:1500])
 
 
 def ldap():
@@ -864,7 +881,8 @@ GROUPS['xmldebug'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv
                       ('libxml2-2.7.8', xml_debug)]
 GROUPS['xml'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
                  ('libxml2-2.7.8', xml), ('libxslt-1.1.27', xslt)]
-GROUPS['clients'] = [('imap-2007e', imap), ('net-snmp-5.4.2.1', snmp), ('libffi-3.0.11', ffi)]
+GROUPS['clients'] = [('imap-2007e', imap), ('libffi-3.0.11', ffi)]
+GROUPS['snmp'] = [('openssl-0.9.8zf', ssl), ('net-snmp-5.4.2.1', snmp)]
 GROUPS['firebird'] = [('firebird-2.5.0', firebird)]
 GROUPS['pq'] = [('openssl-0.9.8zf', ssl), ('libpq-8.3.6', pq)]
 GROUPS['icu'] = [('icu4c-49.1.2', icu)]
