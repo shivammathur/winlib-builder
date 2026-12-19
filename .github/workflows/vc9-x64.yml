@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [base, graphics, text, net53, net54]
+        group: [text, xml, net53, net54, pq, clients]
     name: VC9 x64 / ${{ matrix.group }}
     steps:
       - uses: actions/checkout@v6

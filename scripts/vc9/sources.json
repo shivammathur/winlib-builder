@@ -31,6 +31,10 @@
     "url": "https://codeload.github.com/winlibs/icu4c/zip/2a4c3ff71751e2d5e1fc776117ceba998e718ccf",
     "sha256": "a1e8daebb556b2a62f1a95e4383383204b5bfd83ac3509ca8e88341d3a6bdc7d"
   },
+  "imap-2007e": {
+    "url": "https://archive.debian.org/debian/pool/main/u/uw-imap/uw-imap_2007e~dfsg.orig.tar.gz",
+    "sha256": "082e37fe5d98e7642ac1205d7a36dac04bfb58fa39e084b4f3d73902312e8607"
+  },
   "libbz2-1.0.6": {
     "url": "https://sourceware.org/pub/bzip2/bzip2-1.0.6.tar.gz",
     "sha256": "a2848f34fcd5d6cf47def00461fcb528a0484d8edef8208d6d2e2909dc61d9cd"
@@ -98,6 +102,10 @@
   "mpir-2.5.1": {
     "url": "https://codeload.github.com/winlibs/mpir/zip/46cef742c21f6923054058bfce68f10fe1d48715",
     "sha256": "a390c8c7ef70f49d927e991b6d054e7544ae672bf323f39227cb9ef30af38c06"
+  },
+  "net-snmp-5.4.2.1": {
+    "url": "https://codeload.github.com/net-snmp/net-snmp/zip/97e616ae53b1652a47d5917b65c289684d8f29c8",
+    "sha256": "c81809d24527cefd7653e77d8714ce539029d63a9fbdb473f0316419f61b409f"
   },
   "openldap-2.3.42": {
     "url": "https://www.openldap.org/software/download/OpenLDAP/openldap-release/openldap-2.3.42.tgz",

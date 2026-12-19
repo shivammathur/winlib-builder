@@ -242,7 +242,7 @@ def mcrypt():
     shared('libmcrypt', obj, 'dirent_a.lib', 'ws2_32.lib', 'advapi32.lib')
     smoke("""#include <stdlib.h>
 #include <mcrypt.h>
-int main(void) { return mcrypt_check_version("2.5.8")==0; }""", 'libmcrypt.lib')
+int main(void) { return mcrypt_check_version("2.5.8")==0; }""", 'libmcrypt_a.lib dirent_a.lib advapi32.lib ws2_32.lib')
 
 
 def gnu(lib):
@@ -311,7 +311,8 @@ def ssh():
                 '/DLIBSSH2_LIBRARY']
         obj = objects('ssh' + suffix, files, args, bool(suffix))
         static('libssh2_a' + suffix, obj)
-        shared('libssh2' + suffix, obj, 'libeay32.lib', 'ssleay32.lib', 'zlib_a.lib', 'ws2_32.lib',
+        dll_objects = objects('ssh_dll' + suffix, files, args + ['/D_WINDLL'], bool(suffix))
+        shared('libssh2' + suffix, dll_objects, 'libeay32.lib', 'ssleay32.lib', 'zlib_a.lib', 'ws2_32.lib',
                'advapi32.lib', 'user32.lib', 'crypt32.lib')
     smoke("""#include <string.h>
 #include <libssh2/libssh2.h>
@@ -320,7 +321,7 @@ int main(void) { return strcmp(libssh2_version(0),"VERSION_STRING"); }""".replac
 
 def curl():
     version = Path.cwd().name.split('-')[1]
-    run('nmake', '/nologo', '/f', 'Makefile.vc', 'mode=static', 'VC=9', 'MACHINE=x64', 'WITH_SSL=dll',
+    run('nmake', '/nologo', '/f', 'Makefile.vc', 'mode=static', 'VC=9', 'MACHINE=x64', 'WITH_SSL=dll', 'ENABLE_WINSSL=no',
         'WITH_ZLIB=static', 'WITH_SSH2=static', 'WITH_DEVEL=' + str(WORK / 'deps'), cwd='winbuild')
     for p in Path('include/curl').glob('*.h'):
         copy(p, INC / 'curl' / p.name)
@@ -338,6 +339,115 @@ int main(void) {return !strstr(curl_version(),"VERSION_STRING") || !strstr(curl_
           'libcurl_a.lib libssh2_a.lib libeay32.lib ssleay32.lib zlib_a.lib ws2_32.lib wldap32.lib crypt32.lib advapi32.lib user32.lib normaliz.lib')
 
 
+def xml():
+    os.chdir('win32')
+    make = Path('Makefile.msvc')
+    make.write_text(make.read_text().replace(' iconv.lib', ' libiconv.lib').replace(' zdll.lib', ' zlib_a.lib'))
+    run('cscript', '//nologo', 'configure.js', 'compiler=msvc', 'prefix=' + str(WORK / 'deps'),
+        'threads=native', 'iconv=yes', 'zlib=yes', 'vcmanifest=yes')
+    run('nmake', '/nologo', 'install')
+    smoke("""#include <libxml/parser.h>
+int main(void) {xmlDocPtr doc=xmlReadMemory("<x/>",4,0,0,0);
+if (!doc) return 1;xmlFreeDoc(doc);xmlCleanupParser();return LIBXML_VERSION!=20708;}""", 'libxml2.lib')
+    smoke("""#define LIBXML_STATIC
+#include <libxml/parser.h>
+int main(void) {xmlDocPtr doc=xmlReadMemory("<x/>",4,0,0,0);
+if (!doc) return 1;xmlFreeDoc(doc);return 0;}""", 'libxml2_a_dll.lib libiconv_a.lib zlib_a.lib ws2_32.lib wsock32.lib')
+
+
+def xslt():
+    os.chdir('win32')
+    make = Path('Makefile.msvc')
+    make.write_text(make.read_text().replace(' iconv.lib', ' libiconv.lib').replace(' zlib.lib', ' zlib_a.lib'))
+    run('cscript', '//nologo', 'configure.js', 'compiler=msvc', 'prefix=' + str(WORK / 'deps'),
+        'include=' + str(INC), 'lib=' + str(LIB), 'crypto=no', 'vcmanifest=yes')
+    run('nmake', '/nologo', 'install')
+    for name in ['libxslt', 'libexslt']:
+        copy(BIN / (name + '.dll'), LIB / (name + '.dll'))
+    smoke("""#define LIBXSLT_STATIC
+#define LIBEXSLT_STATIC
+#include <libxslt/xslt.h>
+#include <libexslt/exslt.h>
+int main(void) {xsltInit();exsltRegisterAll();xsltCleanupGlobals();return LIBXSLT_VERSION!=10127;}""",
+          'libxslt_a.lib libexslt_a.lib libxml2.lib libiconv.lib ws2_32.lib')
+
+
+def pq():
+    src = Path.cwd() / 'src'
+    os.chdir(src / 'interfaces/libpq')
+    for name, suffix, conf in [('libpq', '', 'Release'), ('libpqd', '_debug', 'Debug')]:
+        run('nmake', '/nologo', '/f', 'win32.mak', 'CPU=AMD64', 'ADD_SECLIB=', 'USE_SSL=1',
+            'SSL_INC=' + str(INC), 'SSL_LIB_PATH=' + str(LIB), *(['DEBUG=1'] if suffix else []))
+        for ext, tail in [('.lib', '_a'), ('dll.lib', ''), ('dll.exp', '')]:
+            f = Path(conf) / (name + ext)
+            if f.exists():
+                copy(f, LIB / ('libpq' + tail + suffix + f.suffix))
+        copy(Path(conf) / (name + '.dll'), BIN / ('libpq' + suffix + '.dll'))
+    for p in [*src.glob('include/*.h'), *Path('.').glob('*.h'), *src.glob('include/libpq/*.h')]:
+        copy(p, INC / 'libpq' / p.name)
+    smoke("""#include <libpq-fe.h>
+int main(void) {PQconninfoOption *c=PQconndefaults();if(!c)return 1;PQconninfoFree(c);return 0;}""",
+          'libpq.lib', ['/I' + str(INC / 'libpq')])
+
+
+def imap():
+    run('nmake', '/nologo', '/f', 'makefile.nt', 'c-client')
+    os.chdir('c-client')
+    make = Path('makefile.nt')
+    make.write_text(make.read_text().replace('/MT ', '/MD '))
+    run('nmake', '/nologo', '/f', 'makefile.nt')
+    copy('cclient.lib', LIB / 'cclient_a.lib')
+    for p in Path('.').glob('*.h'):
+        copy(p, INC / 'c-client' / p.name)
+    smoke("""#include <stdio.h>
+#include <c-client.h>
+int main(void) {return sizeof(MAILSTREAM) < 16;}""", 'cclient_a.lib', ['/I' + str(INC / 'c-client')])
+
+
+def snmp():
+    os.chdir('net-snmp')
+    copy('include/net-snmp', INC / 'net-snmp')
+    copy('win32/net-snmp', INC / 'net-snmp')
+    os.chdir('win32/libsnmp')
+    paths = [Path(l.split('=', 1)[1]).resolve() for l in Path('libsnmp.dsp').read_text().splitlines()
+             if l.startswith('SOURCE=') and l.endswith('.c')]
+    static('netsnmp', objects('snmp', paths, ['/I.', '/I..', '/I../../snmplib', '/I../..', '/I../../include',
+                                              '/D_CONSOLE', '/D_MBCS']))
+    smoke("""#include <string.h>
+#include <net-snmp/version.h>
+int main(void) {return strcmp(netsnmp_get_version(),"5.4.2.1");}""", 'netsnmp.lib')
+
+
+def ffi():
+    text = Path('include/ffi.h.in').read_text()
+    for k, v in [('VERSION','3.0.11'), ('TARGET','X86_WIN64'), ('HAVE_LONG_DOUBLE','0'),
+                 ('FFI_EXEC_TRAMPOLINE_TABLE','0')]:
+        text = text.replace('@' + k + '@', v)
+    Path('include/ffi.h').write_text(text)
+    Path('include/fficonfig.h').write_text("""#define STDC_HEADERS 1
+#define HAVE_STDLIB_H 1
+#define HAVE_STRING_H 1
+#define HAVE_MEMCPY 1
+#define SIZEOF_DOUBLE 8
+#define SIZEOF_LONG_DOUBLE 8
+#define FFI_HIDDEN
+#define VERSION "3.0.11"
+""")
+    copy('src/x86/ffitarget.h', Path('include/ffitarget.h'))
+    headers('include/ffi.h include/fficonfig.h include/ffitarget.h')
+    asm = run('cl', '/nologo', '/EP', '/TC', '/Iinclude', 'src/x86/win64.S')
+    Path('win64.asm').write_text(asm)
+    run('ml64', '/nologo', '/c', 'win64.asm')
+    obj = objects('ffi', 'src/prep_cif.c src/types.c src/raw_api.c src/java_raw_api.c src/closures.c src/x86/ffi.c',
+                  ['/Iinclude', '/DFFI_BUILDING'])
+    static('libffi', obj + ['win64.obj'])
+    smoke("""#include <ffi.h>
+int increment(int x){return x+1;}
+int main(void) {ffi_cif cif; ffi_type *a[]={&ffi_type_sint};int x=41;ffi_arg result=0;void *v[]={&x};
+if(ffi_prep_cif(&cif,FFI_DEFAULT_ABI,1,&ffi_type_sint,a)!=FFI_OK)return 1;
+ffi_call(&cif,FFI_FN(increment),&result,v);return result!=42;}""", 'libffi.lib', ['/DFFI_BUILDING'])
+
+
 GROUPS = {'base': [('zlib-1.2.7', zlib), ('libbz2-1.0.6', bzip), ('dirent-20080629', dirent), ('libjpeg-8d', jpeg)]}
 
 
@@ -348,6 +458,12 @@ GROUPS['text'] = [('dirent-20080629', dirent), ('libmcrypt-2.5.8', mcrypt),
 for v, openssl, libssh, libcurl in [('53', '0.9.8zb', '1.4.2', '7.35.0'), ('54', '0.9.8zf', '1.5.0', '7.42.1')]:
     GROUPS['net' + v] = [('zlib-1.2.7', zlib), ('openssl-' + openssl, ssl),
                          ('libssh2-' + libssh, ssh), ('libcurl-' + libcurl, curl)]
+
+
+GROUPS['xml'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
+                 ('libxml2-2.7.8', xml), ('libxslt-1.1.27', xslt)]
+GROUPS['clients'] = [('imap-2007e', imap), ('net-snmp-5.4.2.1', snmp), ('libffi-3.0.11', ffi)]
+GROUPS['pq'] = [('openssl-0.9.8zf', ssl), ('libpq-8.3.6', pq)]
 
 
 def inventory():
