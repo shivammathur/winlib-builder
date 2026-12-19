@@ -40,24 +40,37 @@ def test(version):
     run('nmake', '/nologo')
     exe = Path('x64/Release/php.exe').resolve()
     machine(exe)
+    machine(exe.parent / 'php5.dll')
+    print('Checked AMD64 PE headers for the CLI and core')
     modules = [p for p in sorted(exe.parent.glob('php_*.dll')) if p.stem != 'php_test']
     for module in modules:
         machine(module)
     script = Path('check.php')
     script.write_text("""<?php
-echo PHP_VERSION, " ", PHP_INT_SIZE * 8, " bit", PHP_EOL;
+// PHP 5 uses sizeof(long) for PHP_INT_SIZE. Windows uses LLP64.
+echo PHP_VERSION, " integer bytes ", PHP_INT_SIZE, PHP_EOL;
 foreach (array('zlib','bz2','gd','openssl','curl','iconv','gettext','mcrypt') as $name) {
     if (!extension_loaded($name)) {echo "Missing $name", PHP_EOL; exit(1);}
 }
 $v = curl_version();
 echo $v['version'], " ", $v['ssl_version'], " ", OPENSSL_VERSION_TEXT, PHP_EOL;
-if (PHP_INT_SIZE != 8 || PHP_VERSION !== 'PATCH_VERSION' || $v['version'] !== 'CURL_VERSION' ||
-    strpos(OPENSSL_VERSION_TEXT, 'EXPECTED_SSL') === false ||
-    gzuncompress(gzcompress('VC9')) !== 'VC9' || bzdecompress(bzcompress('VC9')) !== 'VC9' ||
-    iconv('UTF-8', 'UTF-16LE', 'A') !== "A\\x00" || gettext('VC9') !== 'VC9' ||
-    !in_array('rijndael-128', mcrypt_list_algorithms()) || !curl_init() ||
-    !imagepng(imagecreatetruecolor(4, 4), 'test.png') || !imagecreatefrompng('test.png') ||
-    !imagejpeg(imagecreatetruecolor(4, 4), 'test.jpg') || !imagecreatefromjpeg('test.jpg')) {exit(2);}
+$checks = array(
+    'version' => PHP_VERSION === 'PATCH_VERSION' && PHP_INT_SIZE == 4,
+    'curl' => $v['version'] === 'CURL_VERSION' && curl_init(),
+    'openssl' => strpos(OPENSSL_VERSION_TEXT, 'EXPECTED_SSL') !== false && strlen(openssl_random_pseudo_bytes(8)) === 8,
+    'zlib' => gzuncompress(gzcompress('VC9')) === 'VC9',
+    'bz2' => bzdecompress(bzcompress('VC9')) === 'VC9',
+    'iconv' => iconv('UTF-8', 'UTF-16LE', 'A') === "A\\x00",
+    'gettext' => gettext('VC9') === 'VC9',
+    'mcrypt' => in_array('rijndael-128', mcrypt_list_algorithms()),
+    'png' => imagepng(imagecreatetruecolor(4,4), 'test.png') && imagecreatefrompng('test.png'),
+    'jpeg' => imagejpeg(imagecreatetruecolor(4,4), 'test.jpg') && imagecreatefromjpeg('test.jpg')
+);
+$failed = false;
+foreach ($checks as $name => $ok) {
+    if (!$ok) {echo "Failed check ", $name, PHP_EOL; $failed = true;}
+}
+if ($failed) exit(2);
 echo 'PASS ', implode(' ',get_loaded_extensions()), PHP_EOL;
 """.replace('PATCH_VERSION', {'5.3':'5.3.29','5.4':'5.4.45'}[series])
        .replace('CURL_VERSION', {'5.3':'7.35.0','5.4':'7.42.1'}[series])
