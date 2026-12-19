@@ -399,13 +399,23 @@ def imap():
     copy('cclient.lib', LIB / 'cclient_a.lib')
     for p in Path('.').glob('*.h'):
         copy(p, INC / 'c-client' / p.name)
-    smoke("""#include <stdio.h>
-#include <c-client.h>
-int main(void) {return sizeof(MAILSTREAM) < 16;}""", 'cclient_a.lib', ['/I' + str(INC / 'c-client')])
+    # The upstream sample supplies the callbacks required by c-client.
+    copy('linkage.c', INC / 'c-client/linkage.c')
+    consumer = Path('../src/mailutil/mailutil.c').read_text(encoding='latin-1')
+    smoke('#define main mailutil_main\n' + consumer + '''
+#undef main
+int main(void) {unsigned long len=0; unsigned char *r=rfc822_base64((unsigned char*)"VkM5",4,&len);
+return !r || len!=3 || memcmp(r,"VC9",3); }''', 'cclient_a.lib ws2_32.lib winmm.lib advapi32.lib secur32.lib',
+          ['/I' + str(INC / 'c-client'), '/D_WIN32_WINNT=0x0400'])
 
 
 def snmp():
     os.chdir('net-snmp')
+    config = Path('win32/net-snmp/net-snmp-config.h')
+    text = config.read_text().replace('#define vsnprintf _vsnprintf', '''#include <stdio.h>
+#define HAVE_UINTPTR_T 1
+#define HAVE_INTPTR_T 1''')
+    config.write_text(text)
     copy('include/net-snmp', INC / 'net-snmp')
     copy('win32/net-snmp', INC / 'net-snmp')
     os.chdir('win32/libsnmp')
@@ -435,8 +445,7 @@ def ffi():
 """)
     copy('src/x86/ffitarget.h', Path('include/ffitarget.h'))
     headers('include/ffi.h include/fficonfig.h include/ffitarget.h')
-    asm = run('cl', '/nologo', '/EP', '/TC', '/Iinclude', 'src/x86/win64.S')
-    Path('win64.asm').write_text(asm)
+    run('cl', '/nologo', '/EP', '/P', '/Fiwin64.asm', '/TC', '/Iinclude', 'src/x86/win64.S')
     run('ml64', '/nologo', '/c', 'win64.asm')
     obj = objects('ffi', 'src/prep_cif.c src/types.c src/raw_api.c src/java_raw_api.c src/closures.c src/x86/ffi.c',
                   ['/Iinclude', '/DFFI_BUILDING'])
@@ -507,6 +516,71 @@ if (!c || U_FAILURE(error)) return 1; ucol_close(c);
 return v[0]!=49||v[1]!=1||v[2]!=2;}""", 'icuuc.lib icuin.lib icudt.lib')
 
 
+def glib():
+    for name in ['config.h', 'glib/glibconfig.h', 'gmodule/gmoduleconf.h']:
+        copy(name + '.win32', name)
+    gen = run('perl', 'gio/data-to-c.pl', 'glib/gconstructor.h', 'gconstructor_code')
+    Path('gio/gconstructor_as_data.h').write_text(gen)
+    projdir = Path('build/win32/vs9')
+    macros = {x.get('Name'): x.get('Value') for x in ET.parse(projdir / 'glib.vsprops').iter('UserMacro')}
+    inc = INC / 'glib-2.0'
+    flags = ['/I.', '/Iglib', '/Igmodule', '/Igobject', '/Igio', '/DHAVE_CONFIG_H', '/D_WIN32_WINNT=0x0600']
+    libs = ['libintl.lib', 'libiconv.lib', 'advapi32.lib', 'user32.lib', 'shell32.lib',
+            'ole32.lib', 'ws2_32.lib', 'winmm.lib', 'shlwapi.lib', 'uuid.lib']
+    for part in ['glib', 'gmodule', 'gthread', 'gobject', 'gio']:
+        p = projdir / (part + '.vcproj')
+        cfg = next(c for c in ET.parse(p).iter('Configuration') if c.get('Name') == 'Release|x64')
+        defs = cfg.find('Tool[@Name="VCCLCompilerTool"]').get('PreprocessorDefinitions')
+        opts = ['/D' + item.replace('\\"', '"') for item in defs.split(';') if item]
+        if part == 'gthread':
+            deffile = Path('gthread/gthread.def')
+        else:
+            macro = 'GlibGenerate' + part.capitalize() + 'Def' + ('W64' if part in ('glib', 'gmodule') else '')
+            args = macros[macro].split('&& cl ')[1].split('>>')[0].split()
+            deffile = (projdir / (part + '.def')).resolve()
+            run('cl', '/nologo', '/TC', '/P', '/Fi' + str(deffile), *args, cwd=projdir)
+            deffile.write_text('EXPORTS\n' + deffile.read_text())
+        obj = objects(part, project(p), flags + opts)
+        if part == 'gobject':
+            libs.append('libffi.lib')
+        if part == 'gio':
+            libs.extend(['zlib_a.lib', 'dnsapi.lib', 'iphlpapi.lib'])
+        dll = BIN / (part + '-2.dll')
+        implib = part + '-2.0.lib'
+        run('link', '/nologo', '/machine:x64', '/manifest', '/dll', '/out:' + str(dll),
+            '/implib:' + str(LIB / implib), '/def:' + str(deffile), *obj, *libs)
+        manifest(dll)
+        libs.append(implib)
+        for h in Path(part).glob('*.h'):
+            copy(h, inc / part / h.name)
+        print('Built', part, flush=True)
+    headers('glib/glib.h glib/glibconfig.h glib/glib-unix.h glib/glib-object.h gmodule/gmodule.h', inc)
+    copy('glib/glibconfig.h', LIB / 'glib-2.0/include/glibconfig.h')
+    smoke("""#include <glib.h>
+int main(void) {gchar *s=g_strdup("php");g_free(s);
+return sizeof(gsize)!=8 || glib_major_version!=2 || glib_minor_version!=34 || glib_micro_version!=3;}""",
+          'glib-2.0.lib', ['/I' + str(inc)])
+
+
+def enchant():
+    headers('src/enchant.h')
+    flags = ['/I' + str(INC / 'glib-2.0'), '/Isrc', '/Isrc/ispell', '/Isrc/myspell', '/D_ENCHANT_BUILD=1',
+             '/D_WINDOWS', '/D_USRDLL', '/DHUNSPELL_STATIC', '/EHsc']
+    libs = ['glib-2.0.lib', 'gmodule-2.0.lib', 'user32.lib', 'advapi32.lib', 'shell32.lib', 'ole32.lib', 'shlwapi.lib']
+    for name in ['libenchant', 'libenchant_ispell', 'libenchant_myspell']:
+        p = Path('msvc') / (name + '.vcproj')
+        files = [(p.parent / x.get('RelativePath')).resolve() for x in ET.parse(p).iter('File')
+                 if x.get('RelativePath', '').lower().endswith(('.c','.cpp'))]
+        if name.endswith('myspell'):
+            files.extend(Path('src/myspell').glob('*.cxx'))
+        shared(name, objects(name, files, flags), *libs)
+        if name == 'libenchant':
+            libs.append(name + '.lib')
+    smoke("""#include <enchant.h>
+int main(void) {EnchantBroker *b=enchant_broker_init();if(!b)return 1;enchant_broker_free(b);return 0;}""",
+          'libenchant.lib', ['/I' + str(INC / 'glib-2.0')])
+
+
 GROUPS = {'base': [('zlib-1.2.7', zlib), ('libbz2-1.0.6', bzip), ('dirent-20080629', dirent), ('libjpeg-8d', jpeg)]}
 
 
@@ -527,6 +601,11 @@ GROUPS['pq'] = [('openssl-0.9.8zf', ssl), ('libpq-8.3.6', pq)]
 
 GROUPS['icu'] = [('icu4c-49.1.2', icu)]
 GROUPS['mpir'] = [('mpir-2.5.1', mpir)]
+
+
+GROUPS['spelling'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
+                      ('gettext-0.17', lambda: gnu('intl')), ('libffi-3.0.11', ffi),
+                      ('glib-2.34.3', glib), ('enchant-1.6.0', enchant)]
 
 
 def inventory():
