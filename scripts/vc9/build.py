@@ -409,6 +409,25 @@ def xslt():
 #include <libexslt/exslt.h>
 int main(void) {xsltInit();exsltRegisterAll();xsltCleanupGlobals();return LIBXSLT_VERSION!=10127;}""",
           'libxslt_a.lib libexslt_a.lib libxml2.lib libiconv.lib zlib_a.lib ws2_32.lib wsock32.lib')
+    # The bin/ DLLs in PHP's frozen bundles do not export xsltMaxVars.
+    # Link the 1.1.27 tool to its matching XSLT libraries, leaving XML dynamic.
+    run('cl', '/MD', '/O2', '/DNDEBUG', '/DWIN32', '/D_WINDOWS', '/D_REENTRANT',
+        '/DLIBXSLT_STATIC', '/DLIBEXSLT_STATIC', '/I..', '/I../libxslt', '../xsltproc/xsltproc.c',
+        '/link', '/manifest', 'libxslt_a.lib', 'libexslt_a.lib', 'libxml2.lib', 'libiconv.lib',
+        'zlib_a.lib', 'wsock32.lib', 'ws2_32.lib', 'advapi32.lib')
+    manifest(Path('xsltproc.exe'))
+    copy('xsltproc.exe', BIN / 'xsltproc.exe')
+    if Path('xsltproc.exe.manifest').exists():
+        copy('xsltproc.exe.manifest', LIB / 'xsltproc.exe.manifest')
+    if re.search(r'lib(exslt|xslt)\.dll', run('dumpbin', '/dependents', BIN / 'xsltproc.exe'), re.IGNORECASE):
+        raise ValueError('xsltproc must not import the older XSLT DLLs')
+    Path('test.xml').write_text('<x>42</x>')
+    Path('test.xsl').write_text(
+        '<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">'
+        '<xsl:output method="text"/><xsl:template match="/"><xsl:value-of select="x"/>'
+        '</xsl:template></xsl:stylesheet>')
+    if run(BIN / 'xsltproc.exe', 'test.xsl', 'test.xml').strip() != '42':
+        raise ValueError('xsltproc transformation failed')
 
 
 def pq():
