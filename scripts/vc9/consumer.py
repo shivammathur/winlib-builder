@@ -1,27 +1,26 @@
 """Compile PHP against only the staged VC9 x64 packages and execute extension checks."""
+import json
 import os
 import re
 import sys
 from pathlib import Path
 
 from build import WORK, copy, machine, run, unpack
+from verify import digest
 
 
 def test(version):
     series = '5.' + version[-1]
     ts = os.environ['THREAD_SAFETY'] == 'ts'
-    groups = ['base', 'graphics', 'text', 'net' + version[-2:], 'xml', 'icu', 'mpir']
-    if series == '5.4':
-        groups.append('vpx')
-    for group in groups:
-        root = Path.cwd() / 'inputs' / group
-        for package in sorted(root.iterdir()):
-            if package.name.startswith(('dirent-', 'libiconv-')) and group != 'text':
-                continue
-            if package.name.startswith('zlib-') and group != 'base':
-                continue
-            print('Staging', package.name)
-            copy(package, WORK / 'deps')
+    kit = Path.cwd() / 'kit'
+    inventory = json.loads((kit / 'inventory.json').read_text())
+    if inventory['series'] != series:
+        raise ValueError('Incorrect kit series')
+    copy(kit / 'deps', WORK / 'deps')
+    for name, checksum in inventory['sha256'].items():
+        if digest(WORK / 'deps' / name) != checksum:
+            raise ValueError('Incorrect dependency digest for ' + name)
+    print('Checked', len(inventory['sha256']), 'dependency hashes')
     for name in ['sdk', 'builder', version]:
         unpack(name)
     sdk = WORK / 'sdk/bin'
@@ -33,8 +32,8 @@ def test(version):
                '--with-bz2', '--with-php-build=' + str(WORK / 'deps'), '--with-curl=shared',
                '--with-openssl=shared', '--with-gd=shared', '--with-iconv', '--with-mcrypt', '--with-gettext=shared',
                '--with-libxml', '--with-dom', '--with-simplexml', '--with-xsl=shared', '--with-tidy=shared',
-               '--enable-intl=shared']
-    options.append('--with-gmp=shared')
+               '--enable-intl=shared', '--with-gmp=shared', '--with-imap=shared', '--with-ldap=shared',
+               '--with-snmp=shared', '--with-pgsql=shared', '--enable-pdo', '--with-pdo-pgsql=shared']
     print(run('cscript', '//nologo', 'configure.js', *options)[-5300:])
     make = Path('Makefile')
     text = make.read_text()
@@ -45,8 +44,11 @@ def test(version):
     text = re.sub(r'(?m)^(LIBS_CURL\s*=.*)$', r'\1 libssh2_a.lib crypt32.lib advapi32.lib user32.lib normaliz.lib ws2_32.lib', text)
     # libXpm on Win64 uses its own simx.h types instead of a Unix X11 ABI.
     text = re.sub(r'(?m)^(CFLAGS_GD\s*=.*)$', r'\1 /DFOR_MSW', text)
+    # The Windows c-client and Net-SNMP archives reference these system libraries.
+    text = re.sub(r'(?m)^(LIBS_(?:IMAP|SNMP|LDAP)\s*=.*)$',
+                  r'\1 ws2_32.lib advapi32.lib user32.lib iphlpapi.lib netapi32.lib', text)
     make.write_text(text)
-    run('nmake', '/nologo')
+    run('nmake', '/nologo', '/k')
     exe = Path('x64', 'Release_TS' if ts else 'Release', 'php.exe').resolve()
     machine(exe)
     machine(exe.parent / ('php5ts.dll' if ts else 'php5.dll'))
@@ -58,7 +60,7 @@ def test(version):
     script.write_text("""<?php
 // PHP 5 uses sizeof(long) for PHP_INT_SIZE. Windows uses LLP64.
 echo PHP_VERSION, " integer bytes ", PHP_INT_SIZE, PHP_EOL;
-foreach (array('zlib','bz2','gd','openssl','curl','iconv','gettext','mcrypt','libxml','dom','SimpleXML','xsl','tidy','intl') as $name) {
+foreach (array('zlib','bz2','gd','openssl','curl','iconv','gettext','mcrypt','libxml','dom','SimpleXML','xsl','tidy','intl','gmp','imap','ldap','snmp','pgsql','pdo_pgsql') as $name) {
     if (!extension_loaded($name)) {echo "Missing $name", PHP_EOL; exit(1);}
 }
 $v = curl_version();
@@ -74,6 +76,11 @@ $checks = array(
     'tidy' => (bool)tidy_parse_string('<p>VC9</p>'),
     'intl' => INTL_ICU_VERSION === '49.1.2' && collator_compare(collator_create('en_US'), 'a', 'b') < 0,
     'gmp' => gmp_strval(gmp_mul(6,7)) === '42',
+    'imap' => imap_base64('VkM5') === 'VC9',
+    'ldap' => is_array(ldap_explode_dn('cn=test,dc=example', 0)),
+    'snmp' => is_bool(snmp_get_quick_print()),
+    'pgsql' => pg_unescape_bytea('VC9') === 'VC9',
+    'pdo_pgsql' => in_array('pgsql', PDO::getAvailableDrivers()),
     'version' => PHP_VERSION === 'PATCH_VERSION' && PHP_INT_SIZE == 4,
     'curl' => $v['version'] === 'CURL_VERSION' && curl_init(),
     'openssl' => strpos(OPENSSL_VERSION_TEXT, 'EXPECTED_SSL') !== false && strlen(openssl_random_pseudo_bytes(8)) === 8,
