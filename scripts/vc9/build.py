@@ -126,6 +126,7 @@ def smoke(src, libs, flags=()):
 
 
 def zlib():
+    copy('zconf.h.in', 'zconf.h')
     headers('zlib.h zconf.h zutil.h')
     files = 'adler32.c compress.c crc32.c deflate.c gzclose.c gzlib.c gzread.c gzwrite.c infback.c inffast.c inflate.c inftrees.c trees.c uncompr.c zutil.c'
     obj = objects('zlib', files)
@@ -177,7 +178,176 @@ int main(void) { struct jpeg_error_mgr e; struct jpeg_compress_struct c;
     c.err=jpeg_std_error(&e); jpeg_create_compress(&c); jpeg_destroy_compress(&c); return JPEG_LIB_VERSION!=80; }""", 'libjpeg_a.lib')
 
 
+def project(path):
+    p = Path(path)
+    tree = ET.parse(p)
+    return [(p.parent / x.get('RelativePath')).resolve() for x in tree.iter('File')
+            if x.get('RelativePath', '').lower().endswith('.c')]
+
+
+def png():
+    headers('png.h pngconf.h', INC / 'libpng12')
+    sources = [x for x in Path('.').glob('png*.c') if x.stem not in ('pnggccrd', 'pngvcrd', 'pngtest')]
+    for suffix in ('', '_debug'):
+        name = 'libpng' + suffix
+        static('libpng_a' + suffix, objects(name, sources, ['/DPNG_STATIC'], bool(suffix)))
+        shared(name, objects(name + '-dll', sources, ['/DPNG_BUILD_DLL'], bool(suffix)), 'zlib_a.lib')
+    smoke("""#define PNG_STATIC
+#include <libpng12/png.h>
+int main(void) {png_structp p=png_create_read_struct(PNG_LIBPNG_VER_STRING,0,0,0);
+if(!p) return 1; png_destroy_read_struct(&p,0,0);return png_access_version_number()!=10250;}""",
+          'libpng_a.lib zlib_a.lib')
+
+
+def freetype():
+    copy('include/freetype', INC / 'freetype')
+    headers('include/ft2build.h')
+    for n in ['freetype_a', 'freetype_debug_a']:
+        static(n, objects(n, project('builds/win32/vc2008/freetype.vcproj'),
+                          ['/Iinclude', '/DFT2_BUILD_LIBRARY', '/D_LIB'], 'debug' in n))
+    smoke("""#include <ft2build.h>
+#include FT_FREETYPE_H
+int main(void) { FT_Library ft; int a,b,c;
+if (FT_Init_FreeType(&ft)) return 1;
+FT_Library_Version(ft,&a,&b,&c); FT_Done_FreeType(ft); return a!=2||b!=4||c!=10; }""", 'freetype_a.lib')
+
+
+def xpm():
+    headers('include/X11/xpm.h src/simx.h', INC / 'X11')
+    static('libXpm_a', objects('xpm', project('windows/vc9/libxpm.vcproj'),
+                               ['/Iinclude', '/Iinclude/X11', '/Isrc', '/DFOR_MSW', '/D_WINDOWS']))
+    smoke("""#define FOR_MSW
+#include <X11/xpm.h>
+int main(void) {return XpmLibraryVersion()!=XpmIncludeVersion;}""", 'libXpm_a.lib user32.lib gdi32.lib')
+
+
+def tidy():
+    headers('include/tidy.h include/tidyenum.h include/platform.h include/buffio.h')
+    flags = ['/Iinclude', '/DSUPPORT_UTF16_ENCODINGS=1', '/DSUPPORT_ASIAN_ENCODINGS=1',
+             '/DSUPPORT_ACCESSIBILITY_CHECKS=1']
+    for suffix in ['', '_debug']:
+        sources = project('build/msvc9/tidylib.vcproj')
+        static('libtidy_a' + suffix, objects('tidy' + suffix, sources, flags, bool(suffix)))
+        shared('libtidy' + suffix, objects('tidydll' + suffix, project('build/msvc9/tidydll.vcproj'),
+                                           flags + ['/D_USRDLL', '/DTIDYDLL_EXPORTS'], bool(suffix)))
+    smoke("""#include <tidy.h>
+int main(void) { TidyDoc d=tidyCreate(); if(!d)return 1;tidyRelease(d);return 0; }""", 'libtidy_a.lib')
+
+
+def mcrypt():
+    copy('include/mutils', INC / 'mutils')
+    headers('include/mcrypt.h')
+    obj = objects('mcrypt', project('win32/vc9/libmcrypt.vcproj'), ['/I.', '/Iinclude', '/Ilib', '/D_USRDLL'])
+    static('libmcrypt_a', obj)
+    shared('libmcrypt', obj, 'dirent_a.lib', 'ws2_32.lib', 'advapi32.lib')
+    smoke("""#include <stdlib.h>
+#include <mcrypt.h>
+int main(void) { return mcrypt_check_version("2.5.8")==0; }""", 'libmcrypt.lib')
+
+
+def gnu(lib):
+    intl = lib == 'intl'
+    root = 'source/gettext-runtime' if intl else 'source'
+    if intl:
+        h = next(Path(root).rglob('libgnuintl.h'))
+        copy(h, INC / 'libintl.h')
+    else:
+        headers('source/include/iconv.h')
+    for suffix in ('', '_debug'):
+        for kind in ('static', 'dll'):
+            name = 'lib' + lib + ('_a' if kind == 'static' else '') + suffix
+            path = 'MSVC9/lib' + lib + '_' + kind
+            p = next(Path(path).glob('*.vcproj'))
+            conf = next(c for c in ET.parse(p).iter('Configuration') if c.get('Name').lower().startswith('release|'))
+            defs = conf.find('Tool[@Name="VCCLCompilerTool"]').get('PreprocessorDefinitions')
+            flags = ['/I' + root, '/I' + root + '/lib', '/I' + root + '/include', '/I' + root + '/intl']
+            for d in defs.split(';'):
+                if not d:
+                    continue
+                if 'program files' in d.lower():
+                    d = d.split('=')[0] + '="."'
+                flags.append('/D' + d)
+            obj = objects(name, project(p), flags, bool(suffix))
+            if kind == 'static':
+                static(name, obj)
+            else:
+                shared(name, obj, *(['libiconv.lib', 'advapi32.lib'] if intl else []))
+    if intl:
+        smoke("""#include <string.h>
+#include <libintl.h>
+int main(void) {return strcmp(gettext("hello"),"hello");}""", 'libintl.lib libiconv.lib')
+    else:
+        smoke("""#include <iconv.h>
+int main(void) {iconv_t c=iconv_open("UTF-8","UTF-8");return c==(iconv_t)-1||iconv_close(c);}""", 'libiconv.lib')
+
+
+def ssl():
+    name = Path.cwd().name.split('-')[1]
+    run('perl', 'Configure', 'VC-WIN64A', 'no-asm', '--prefix=' + str(WORK / 'deps'))
+    run('cmd', '/c', r'ms\do_win64a.bat')
+    run('nmake', '/nologo', '/f', r'ms\ntdll.mak')
+    copy('inc32/openssl', INC / 'openssl')
+    for f in ['libeay32', 'ssleay32']:
+        copy('out32dll/' + f + '.lib', LIB / (f + '.lib'))
+        dll = BIN / (f + '.dll')
+        manifest(Path('out32dll') / dll.name)
+        copy('out32dll/' + f + '.dll', dll)
+    manifest(Path('out32dll/openssl.exe'))
+    copy('out32dll/openssl.exe', BIN / 'openssl.exe')
+    copy('apps/openssl.cnf', BIN / 'openssl.cnf')
+    smoke("""#include <string.h>
+#include <openssl/ssl.h>
+int main(void) {return SSL_library_init()!=1 || !strstr(SSLeay_version(0),"VERSION_STRING");}""".replace('VERSION_STRING', name),
+          'libeay32.lib ssleay32.lib')
+    print(run(BIN / 'openssl.exe', 'version'))
+
+
+def ssh():
+    version = Path.cwd().name.split('-')[1]
+    headers('include/libssh2.h include/libssh2_publickey.h include/libssh2_sftp.h', INC / 'libssh2')
+    files = [p for p in Path('src').glob('*.c') if p.stem not in ('libgcrypt', 'wincng')]
+    for suffix in ('', '_debug'):
+        args = ['/Iwin32', '/Iinclude', '/Isrc', '/DLIBSSH2_WIN32', '/DLIBSSH2_OPENSSL', '/DLIBSSH2_HAVE_ZLIB',
+                '/DLIBSSH2_LIBRARY']
+        obj = objects('ssh' + suffix, files, args, bool(suffix))
+        static('libssh2_a' + suffix, obj)
+        shared('libssh2' + suffix, obj, 'libeay32.lib', 'ssleay32.lib', 'zlib_a.lib', 'ws2_32.lib',
+               'advapi32.lib', 'user32.lib', 'crypt32.lib')
+    smoke("""#include <string.h>
+#include <libssh2/libssh2.h>
+int main(void) { return strcmp(libssh2_version(0),"VERSION_STRING"); }""".replace('VERSION_STRING', version), 'libssh2.lib')
+
+
+def curl():
+    version = Path.cwd().name.split('-')[1]
+    run('nmake', '/nologo', '/f', 'Makefile.vc', 'mode=static', 'VC=9', 'MACHINE=x64', 'WITH_SSL=dll',
+        'WITH_ZLIB=static', 'WITH_SSH2=static', 'WITH_DEVEL=' + str(WORK / 'deps'), cwd='winbuild')
+    for p in Path('include/curl').glob('*.h'):
+        copy(p, INC / 'curl' / p.name)
+    for p in Path('builds').rglob('*.h'):
+        if p.parent.name == 'curl':
+            copy(p, INC / 'curl' / p.name)
+    copy(next(Path('builds').rglob('libcurl_a.lib')), LIB / 'libcurl_a.lib')
+    for p in Path('builds').rglob('curl.exe'):
+        manifest(p)
+        copy(p, BIN / p.name)
+    smoke("""#define CURL_STATICLIB
+#include <curl/curl.h>
+#include <string.h>
+int main(void) {return !strstr(curl_version(),"VERSION_STRING") || !strstr(curl_version(),"libssh2");}""".replace('VERSION_STRING', version),
+          'libcurl_a.lib libssh2_a.lib libeay32.lib ssleay32.lib zlib_a.lib ws2_32.lib wldap32.lib crypt32.lib advapi32.lib user32.lib normaliz.lib')
+
+
 GROUPS = {'base': [('zlib-1.2.7', zlib), ('libbz2-1.0.6', bzip), ('dirent-20080629', dirent), ('libjpeg-8d', jpeg)]}
+
+
+GROUPS['graphics'] = [('zlib-1.2.7', zlib), ('libpng-1.2.50', png), ('freetype-2.4.10', freetype),
+                      ('libxpm-3.5.11', xpm), ('libtidy-20090406', tidy)]
+GROUPS['text'] = [('dirent-20080629', dirent), ('libmcrypt-2.5.8', mcrypt),
+                  ('libiconv-1.14', lambda: gnu('iconv')), ('gettext-0.17', lambda: gnu('intl'))]
+for v, openssl, libssh, libcurl in [('53', '0.9.8zb', '1.4.2', '7.35.0'), ('54', '0.9.8zf', '1.5.0', '7.42.1')]:
+    GROUPS['net' + v] = [('zlib-1.2.7', zlib), ('openssl-' + openssl, ssl),
+                         ('libssh2-' + libssh, ssh), ('libcurl-' + libcurl, curl)]
 
 
 def inventory():
