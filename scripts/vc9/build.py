@@ -363,6 +363,25 @@ int main(void) {xmlDocPtr doc=xmlReadMemory("<x/>",4,0,0,0);
 if (!doc) return 1;xmlFreeDoc(doc);return 0;}""", 'libxml2_a_dll.lib libiconv_a.lib zlib_a.lib ws2_32.lib wsock32.lib')
 
 
+def xml_debug():
+    os.chdir('win32')
+    make = Path('Makefile.msvc')
+    make.write_text(make.read_text().replace(' iconv.lib', ' libiconv_debug.lib').replace(' zdll.lib', ' zlib_a.lib'))
+    run('cscript', '//nologo', 'configure.js', 'compiler=msvc', 'prefix=' + str(WORK / 'debug'),
+        'threads=native', 'iconv=yes', 'zlib=yes', 'vcmanifest=yes', 'debug=yes', 'cruntime=/MDd')
+    run('nmake', '/nologo', 'XML_SO=libxml2_debug.dll', 'XML_IMP=libxml2_debug.lib',
+        'XML_A=libxml2_a_debug.lib', 'XML_A_DLL=libxml2_a_dll_debug.lib',
+        r'bin.msvc\libxml2_debug.dll', r'bin.msvc\libxml2_a_debug.lib', r'bin.msvc\libxml2_a_dll_debug.lib')
+    for f in Path('bin.msvc').glob('libxml2*debug.*'):
+        if f.suffix in ['.dll', '.pdb']:
+            copy(f, BIN / f.name)
+        elif f.suffix == '.lib':
+            copy(f, LIB / f.name)
+    for f in ['libxml2_debug.lib', 'libxml2_a_debug.lib', 'libxml2_a_dll_debug.lib']:
+        machine(LIB / f)
+    machine(BIN / 'libxml2_debug.dll')
+
+
 def xslt():
     os.chdir('win32')
     make = Path('Makefile.msvc')
@@ -378,10 +397,11 @@ def xslt():
                 copy(f, LIB / f.name)
     smoke("""#define LIBXSLT_STATIC
 #define LIBEXSLT_STATIC
+#include <libxslt/xsltconfig.h>
 #include <libxslt/xslt.h>
 #include <libexslt/exslt.h>
 int main(void) {xsltInit();exsltRegisterAll();xsltCleanupGlobals();return LIBXSLT_VERSION!=10127;}""",
-          'libxslt_a.lib libexslt_a.lib libxml2.lib libiconv.lib ws2_32.lib')
+          'libxslt_a.lib libexslt_a.lib libxml2.lib libiconv.lib zlib_a.lib ws2_32.lib wsock32.lib')
 
 
 def pq():
@@ -655,6 +675,7 @@ def ldap():
     for name in ['portable.h', 'lber_types.h', 'ldap_features.h', 'ldap_config.h']:
         s = (include / name).read_text(encoding='latin1')
         s = s.replace('LBER_SOCKET_T int', 'LBER_SOCKET_T __int64').replace('20319', '20342')
+        s = s.replace('#define vsnprintf _vsnprintf', '/* VC9 provides vsnprintf */')
         s = s.replace('LDAP_VENDOR_VERSION_PATCH 19', 'LDAP_VENDOR_VERSION_PATCH 42')
         for key in ['HAVE_STDINT_H', 'HAVE_INTTYPES_H']:
             s = s.replace('#define ' + key + ' 1', '#undef ' + key)
@@ -713,6 +734,8 @@ for v, openssl, libssh, libcurl in [('53', '0.9.8zb', '1.4.2', '7.35.0'), ('54',
                          ('libssh2-' + libssh, ssh), ('libcurl-' + libcurl, curl)]
 
 
+GROUPS['xmldebug'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
+                      ('libxml2-2.7.8', xml_debug)]
 GROUPS['xml'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
                  ('libxml2-2.7.8', xml), ('libxslt-1.1.27', xslt)]
 GROUPS['clients'] = [('imap-2007e', imap), ('net-snmp-5.4.2.1', snmp), ('libffi-3.0.11', ffi)]
