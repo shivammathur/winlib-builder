@@ -1,12 +1,4 @@
 {
-  "apache-2.2.11": {
-    "sha256": "31a88744598aa78caf0d30d6e21e04e324a5f903405e4a4ddfc75809930adc29",
-    "url": "https://archive.apache.org/dist/httpd/httpd-2.2.11-win32-src.zip"
-  },
-  "apache-2.4.3": {
-    "sha256": "1182e24fc11e06dff92b1c2e7b01e375bae44df180117ca51aa6cfd2f30ae228",
-    "url": "https://codeload.github.com/winlibs/apache/zip/ce37de95e4fe29f67faaa9793793f42705c219be"
-  },
   "builder": {
     "sha256": "f08365159b3bb8f1b9df45102dcc0c1b3a6cb600bc703bbe9593495dc66a7d8f",
     "url": "https://codeload.github.com/shivammathur/php-builder-windows/zip/757a65591ab8048dcb4ce6f71d28c1384225c5d7"
@@ -110,6 +102,10 @@
   "libxpm-3.5.11": {
     "sha256": "21cda0b1876bb087835dfdd3ab8d6d6de49fda7752d3959ba702257fc8bf8ae5",
     "url": "https://codeload.github.com/winlibs/libxpm/zip/baa09976352b3a0ebd4f7c12363f4d508884ccd8"
+  },
+  "libxslt-1.1.23": {
+    "sha256": "757b56c99b785c6d23dea06d293f3aa4fb3fc6a0a9e90125bdf0d9d467c50740",
+    "url": "https://codeload.github.com/GNOME/libxslt/zip/a91a7c57179a279c27e8310e8f497f967bd5d24f"
   },
   "libxslt-1.1.27": {
     "sha256": "2a7b90f77dc350cc52cb239acdfead3459465241e0dc8b2068af5f796185c748",

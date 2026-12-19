@@ -66,7 +66,7 @@ def unpack(name):
                     shutil.copyfileobj(src, dst)
     else:
         run('tar.exe', '-xf', package, '--strip-components', '1', '-C', source)
-    print('Compiling', name, flush=True)
+    print('Preparing', name, flush=True)
     os.chdir(source)
 
 
@@ -758,9 +758,25 @@ int main(void) {return strcmp(png_get_libpng_ver(NULL), "VERSION_STRING");}""".r
           'libpng.lib', ['/I' + str(Path.cwd())])
 
 
+def xslt_dll():
+    # In both reference SDKs the bin/ pair is older than the 1.1.27 link libraries.
+    os.chdir('win32')
+    run('cscript', '//nologo', 'configure.js', 'compiler=msvc', 'prefix=' + str(WORK / 'legacy-xslt'),
+        'include=' + str(INC), 'lib=' + str(LIB), 'crypto=yes', 'vcmanifest=yes')
+    run('nmake', '/nologo', 'libexslt')
+    for name in ['libxslt', 'libexslt']:
+        f = Path('bin.msvc') / (name + '.dll')
+        manifest(f)
+        copy(f, BIN / f.name)
+    smoke("""#include <windows.h>
+int main(void) {
+    HMODULE xslt = LoadLibraryA("libxslt.dll"), exslt = LoadLibraryA("libexslt.dll");
+    const int *v = xslt ? (const int *)GetProcAddress(xslt, "xsltLibxsltVersion") : NULL;
+    return !v || *v!=10123 || !exslt || !GetProcAddress(exslt, "exsltCryptoRegister");
+}""", 'kernel32.lib')
+
+
 GROUPS = {'base': [('zlib-1.2.7', zlib), ('libbz2-1.0.6', bzip), ('dirent-20080629', dirent), ('libjpeg-8d', jpeg)]}
-
-
 GROUPS['graphics'] = [('zlib-1.2.7', zlib), ('libpng-1.2.50', png), ('freetype-2.4.10', freetype),
                       ('libxpm-3.5.11', xpm), ('libtidy-20090406', tidy)]
 GROUPS['text'] = [('dirent-20080629', dirent), ('libmcrypt-2.5.8', mcrypt),
@@ -768,33 +784,23 @@ GROUPS['text'] = [('dirent-20080629', dirent), ('libmcrypt-2.5.8', mcrypt),
 for v, openssl, libssh, libcurl in [('53', '0.9.8zb', '1.4.2', '7.35.0'), ('54', '0.9.8zf', '1.5.0', '7.42.1')]:
     GROUPS['net' + v] = [('zlib-1.2.7', zlib), ('openssl-' + openssl, ssl),
                          ('libssh2-' + libssh, ssh), ('libcurl-' + libcurl, curl)]
-
-
 GROUPS['xmldebug'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
                       ('libxml2-2.7.8', xml_debug)]
 GROUPS['xml'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
                  ('libxml2-2.7.8', xml), ('libxslt-1.1.27', xslt)]
 GROUPS['clients'] = [('imap-2007e', imap), ('net-snmp-5.4.2.1', snmp), ('libffi-3.0.11', ffi)]
 GROUPS['pq'] = [('openssl-0.9.8zf', ssl), ('libpq-8.3.6', pq)]
-
-
 GROUPS['icu'] = [('icu4c-49.1.2', icu)]
 GROUPS['mpir'] = [('mpir-2.5.1', mpir)]
-
-
 GROUPS['spelling'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
                       ('gettext-0.17', lambda: gnu('intl')), ('libffi-3.0.11', ffi),
                       ('glib-2.34.3', glib), ('enchant-1.6.0', enchant)]
-
-
 GROUPS['vpx'] = [('libvpx-0.9.2', vpx)]
-
-
 GROUPS['ldap'] = [('cyrus-sasl-2.1.23', sasl), ('openssl-0.9.8zf', ssl), ('openldap-2.3.42', ldap)]
-
-
 GROUPS['png53'] = [('zlib-1.2.7', zlib), ('libpng-1.4.12', png_dll)]
 GROUPS['png54'] = [('zlib-1.2.7', zlib), ('libpng-1.2.29', png_dll)]
+GROUPS['xsltdll'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
+                    ('libxml2-2.7.8', xml), ('libxslt-1.1.23', xslt_dll)]
 
 
 def inventory():
