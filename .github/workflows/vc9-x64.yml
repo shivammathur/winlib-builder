@@ -6,25 +6,73 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  build:
+  php:
+    if: ${{ !cancelled() }}
     runs-on: windows-2022
     strategy:
       fail-fast: false
       matrix:
-        group: [xml]
-    name: VC9 x64 / ${{ matrix.group }}
+        series: ['53']
+        mode: [nts, ts]
+    name: VC9 x64 / php${{ matrix.series }}-${{ matrix.mode }}
+    env:
+      THREAD_SAFETY: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Compile, link and run x64 tests
-        shell: pwsh
-        run: ./scripts/vc9/setup.ps1 ${{ matrix.group }}
-      - uses: actions/upload-artifact@v7
-        if: always() && hashFiles('out/**') != ''
+      - uses: actions/download-artifact@v7
         with:
-          name: vc9-x64-${{ matrix.group }}
-          path: out/
-          if-no-files-found: error
+          name: vc9-x64-base
+          path: inputs/base
+          run-id: 50434740606
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-graphics
+          path: inputs/graphics
+          run-id: 50434740606
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-text
+          path: inputs/text
+          run-id: 50434740606
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-net${{ matrix.series }}
+          path: inputs/net${{ matrix.series }}
+          run-id: 50434740606
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        if: matrix.series == '54'
+        with:
+          name: vc9-x64-vpx
+          path: inputs/vpx
+          run-id: 50434740606
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-icu
+          path: inputs/icu
+          run-id: 50434740606
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-xml
+          path: inputs/xml
+          run-id: 50434740606
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-${{ matrix.series == '53' && 'mpir53' || 'mpir' }}
+          path: inputs/mpir
+          run-id: 50435333748
+          github-token: ${{ github.token }}
+      - name: Compile and run the PHP CLI
+        shell: pwsh
+        run: ./scripts/vc9/setup.ps1 php${{ matrix.series }}

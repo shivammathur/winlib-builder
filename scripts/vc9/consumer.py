@@ -10,9 +10,9 @@ from build import WORK, copy, machine, run, unpack
 def test(version):
     series = '5.' + version[-1]
     ts = os.environ['THREAD_SAFETY'] == 'ts'
-    groups = ['base', 'graphics', 'text', 'net' + version[-2:], 'xml', 'icu']
+    groups = ['base', 'graphics', 'text', 'net' + version[-2:], 'xml', 'icu', 'mpir']
     if series == '5.4':
-        groups.extend(['vpx', 'mpir'])
+        groups.append('vpx')
     for group in groups:
         root = Path.cwd() / 'inputs' / group
         for package in sorted(root.iterdir()):
@@ -34,8 +34,7 @@ def test(version):
                '--with-openssl=shared', '--with-gd=shared', '--with-iconv', '--with-mcrypt', '--with-gettext=shared',
                '--with-libxml', '--with-dom', '--with-simplexml', '--with-xsl=shared', '--with-tidy=shared',
                '--enable-intl=shared']
-    if series == '5.4':
-        options.append('--with-gmp=shared')
+    options.append('--with-gmp=shared')
     print(run('cscript', '//nologo', 'configure.js', *options)[-5300:])
     make = Path('Makefile')
     text = make.read_text()
@@ -74,7 +73,7 @@ $checks = array(
     'xsl' => $proc->importStylesheet($xsl) && $proc->transformToXML($doc) === '42',
     'tidy' => (bool)tidy_parse_string('<p>VC9</p>'),
     'intl' => INTL_ICU_VERSION === '49.1.2' && collator_compare(collator_create('en_US'), 'a', 'b') < 0,
-    'gmp' => PHP_VERSION_ID < 50400 || gmp_strval(gmp_mul(6,7)) === '42',
+    'gmp' => gmp_strval(gmp_mul(6,7)) === '42',
     'version' => PHP_VERSION === 'PATCH_VERSION' && PHP_INT_SIZE == 4,
     'curl' => $v['version'] === 'CURL_VERSION' && curl_init(),
     'openssl' => strpos(OPENSSL_VERSION_TEXT, 'EXPECTED_SSL') !== false && strlen(openssl_random_pseudo_bytes(8)) === 8,
