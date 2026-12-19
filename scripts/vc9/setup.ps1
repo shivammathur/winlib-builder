@@ -2,8 +2,10 @@ $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:RUNNER_TEMP 'vc9'
 New-Item -ItemType Directory -Path $root -Force | Out-Null
 function Receive-Installer([string]$url, [string]$dest, [string]$digest) {
-    & curl.exe -fLsS --retry 3 --retry-delay 5 --max-time 900 -o $dest $url
-    if ($LASTEXITCODE -ne 0) { throw "Unable to download $dest" }
+    if (!(Test-Path $dest) -or (Get-FileHash $dest -Algorithm SHA256).Hash -ne $digest) {
+        & curl.exe -fLsS --retry 3 --retry-delay 5 --max-time 900 -o $dest $url
+        if ($LASTEXITCODE -ne 0) { throw "Unable to download $dest" }
+    }
     if ((Get-FileHash $dest -Algorithm SHA256).Hash -ne $digest) { throw "Incorrect digest for $dest" }
     $sig = Get-AuthenticodeSignature $dest
     if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation') {
@@ -33,5 +35,10 @@ Write-Host "VC9 compiler: $compiler"
 if (!$compiler.StartsWith($root)) { throw 'Compiler does not belong to VC9 installation' }
 $env:VCToolsRoot = $root
 $env:_CL_ = '/nologo'
-python -u scripts/vc9/build.py @args
+if ($args[0] -in 'php53', 'php54') {
+    Remove-Item Env:_CL_
+    python -u scripts/vc9/consumer.py @args
+} else {
+    python -u scripts/vc9/build.py @args
+}
 if ($LASTEXITCODE -ne 0) { throw 'VC9 validation failed' }

@@ -592,7 +592,8 @@ def vpx():
     for p in Path('vpx').glob('*.h'):
         copy(p, INC / 'vpx' / p.name)
     sources = (HERE / 'vpx/sources.txt').read_text().split()
-    static('vpxmt', objects('vpx', sources, ['/I.', '/Dinline=__inline', '/D_CRT_NONSTDC_NO_WARNINGS']))
+    static('vpxmt', objects('vpx', sources, ['/I.', '/Ivp8/common', '/Ivp8/decoder', '/Ivp8/encoder',
+                                       '/Dinline=__inline', '/D_CRT_NONSTDC_NO_WARNINGS']))
     smoke("""#include <vpx/vpx_encoder.h>
 #include <vpx/vp8cx.h>
 #include <vpx/vp8dx.h>
