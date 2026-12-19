@@ -695,6 +695,17 @@ def sdk_headers(directory):
 
 def ldap():
     include = sdk_headers('openldap')
+    # The OpenSSL DLL does not guarantee this optional private notification API.
+    # Leave the existing verification failure and return NULL unchanged.
+    tls = Path('libraries/libldap/tls.c')
+    notify = 'ssl3_send_alert(s,SSL3_AL_WARNING,SSL3_AD_BAD_CERTIFICATE);'
+    code = tls.read_text(encoding='latin1')
+    if code.count(notify) != 1:
+        raise ValueError('Unexpected OpenLDAP TLS source')
+    tls.write_text(code.replace(notify, """typedef int (__cdecl *alert_fn)(SSL *, int, int);
+            HMODULE dll = GetModuleHandleA("ssleay32.dll");
+            alert_fn alert = dll ? (alert_fn)GetProcAddress(dll, "ssl3_send_alert") : NULL;
+            if (alert) alert(s,SSL3_AL_WARNING,SSL3_AD_BAD_CERTIFICATE);"""), encoding='latin1')
     for name in ['portable.h', 'lber_types.h', 'ldap_features.h', 'ldap_config.h']:
         s = (include / name).read_text(encoding='latin1')
         s = s.replace('LBER_SOCKET_T int', 'LBER_SOCKET_T __int64').replace('20319', '20342')
