@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [ldap]
+        group: [graphics, xml, icu, mpir]
     name: VC9 x64 / ${{ matrix.group }}
     steps:
       - uses: actions/checkout@v6
@@ -29,49 +29,3 @@ jobs:
           name: vc9-x64-${{ matrix.group }}
           path: out/
           if-no-files-found: error
-
-  php:
-    runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        series: ['53', '54']
-    name: VC9 x64 / php${{ matrix.series }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v7
-        with:
-          name: vc9-x64-base
-          path: inputs/base
-          run-id: 50432145086
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v7
-        with:
-          name: vc9-x64-graphics
-          path: inputs/graphics
-          run-id: 50432145086
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v7
-        with:
-          name: vc9-x64-text
-          path: inputs/text
-          run-id: 50432519189
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v7
-        with:
-          name: vc9-x64-net${{ matrix.series }}
-          path: inputs/net${{ matrix.series }}
-          run-id: 50432519189
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v7
-        if: matrix.series == '54'
-        with:
-          name: vc9-x64-vpx
-          path: inputs/vpx
-          run-id: 50433291594
-          github-token: ${{ github.token }}
-      - name: Compile and run the PHP CLI
-        shell: pwsh
-        run: ./scripts/vc9/setup.ps1 php${{ matrix.series }}

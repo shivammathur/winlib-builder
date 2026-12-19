@@ -191,12 +191,15 @@ def png():
     for suffix in ('', '_debug'):
         name = 'libpng' + suffix
         static('libpng_a' + suffix, objects(name, sources, ['/DPNG_STATIC'], bool(suffix)))
-        shared(name, objects(name + '-dll', sources, ['/DPNG_BUILD_DLL'], bool(suffix)), 'zlib_a.lib')
+        shared(name, objects(name + '-dll', sources, ['/DPNG_BUILD_DLL', '/DPNG_NO_MODULEDEF'], bool(suffix)), 'zlib_a.lib')
     smoke("""#define PNG_STATIC
 #include <libpng12/png.h>
 int main(void) {png_structp p=png_create_read_struct(PNG_LIBPNG_VER_STRING,0,0,0);
 if(!p) return 1; png_destroy_read_struct(&p,0,0);return png_access_version_number()!=10250;}""",
           'libpng_a.lib zlib_a.lib')
+    smoke("""#define PNG_DLL
+#include <libpng12/png.h>
+int main(void) {return png_access_version_number()!=10250;}""", 'libpng.lib')
 
 
 def freetype():
@@ -213,6 +216,9 @@ FT_Library_Version(ft,&a,&b,&c); FT_Done_FreeType(ft); return a!=2||b!=4||c!=10;
 
 
 def xpm():
+    for f in sdk_headers('X11').glob('*.h'):
+        if f.name.lower() != 'xpm.h':
+            copy(f, INC / 'X11' / f.name)
     headers('include/X11/xpm.h src/simx.h', INC / 'X11')
     static('libXpm_a', objects('xpm', project('windows/vc9/libxpm.vcproj'),
                                ['/Iinclude', '/Iinclude/X11', '/Isrc', '/DFOR_MSW', '/D_WINDOWS']))
@@ -345,7 +351,9 @@ def xml():
     make.write_text(make.read_text().replace(' iconv.lib', ' libiconv.lib').replace(' zdll.lib', ' zlib_a.lib'))
     run('cscript', '//nologo', 'configure.js', 'compiler=msvc', 'prefix=' + str(WORK / 'deps'),
         'threads=native', 'iconv=yes', 'zlib=yes', 'vcmanifest=yes')
-    run('nmake', '/nologo', 'install')
+    run('nmake', '/nologo', 'SOPREFIX=' + str(BIN), 'install')
+    for f in Path('bin.msvc').glob('libxml2*.exp'):
+        copy(f, LIB / f.name)
     smoke("""#include <libxml/parser.h>
 int main(void) {xmlDocPtr doc=xmlReadMemory("<x/>",4,0,0,0);
 if (!doc) return 1;xmlFreeDoc(doc);xmlCleanupParser();return LIBXML_VERSION!=20708;}""", 'libxml2.lib')
@@ -361,9 +369,13 @@ def xslt():
     make.write_text(make.read_text().replace(' iconv.lib', ' libiconv.lib').replace(' zlib.lib', ' zlib_a.lib'))
     run('cscript', '//nologo', 'configure.js', 'compiler=msvc', 'prefix=' + str(WORK / 'deps'),
         'include=' + str(INC), 'lib=' + str(LIB), 'crypto=no', 'vcmanifest=yes')
-    run('nmake', '/nologo', 'install')
+    run('nmake', '/nologo', 'SOPREFIX=' + str(BIN), 'install')
     for name in ['libxslt', 'libexslt']:
         copy(BIN / (name + '.dll'), LIB / (name + '.dll'))
+        for ext in ('.exp', '.dll.manifest'):
+            f = Path('bin.msvc') / (name + ext)
+            if f.exists():
+                copy(f, LIB / f.name)
     smoke("""#define LIBXSLT_STATIC
 #define LIBEXSLT_STATIC
 #include <libxslt/xslt.h>
@@ -463,7 +475,7 @@ def mpir():
     run('cmd', '/c', 'prebuild.bat', 'gc', 'x64', cwd='build.vc9')
     cfg = Path('config.h')
     cfg.write_text(cfg.read_text().replace('#  define HAVE_STDINT_H 1', '/* No stdint.h in VC9 */'))
-    headers('mpir.h gmp.h', INC / 'mpir')
+    headers('mpir.h gmp.h config.h gmp-mparam.h', INC / 'mpir')
     dirs = defaultdict(list)
     for source in project('build.vc9/lib_mpir_gc/lib_mpir_gc.vcproj'):
         dirs[source.parent].append(source)
@@ -493,7 +505,12 @@ def icu():
         '/out:' + str(BIN / 'icudt49.dll'), '/implib:' + str(LIB / 'icudt.lib'), 'icudt49.obj')
     components = [('common','uc','COMMON'), ('i18n','in','I18N'), ('io','io','IO'),
                   ('layout','le','LAYOUT'), ('layoutex','lx','LAYOUTEX'), ('tools/toolutil','tu','TOOLUTIL')]
+    for name in ('LEFontInstance LEGlyphFilter LEGlyphStorage LEInsertionList LELanguages LEScripts '
+                 'LESwaps LETypes LayoutEngine loengine').split():
+        copy('layout/' + name + '.h', INC / 'layout' / (name + '.h'))
+    copy('layoutex/layout', INC / 'layout')
     includes = ['/I' + str(Path(d).resolve()) for d, _, _ in components]
+    includes.append('/I' + str(Path.cwd()))
     libs = ['icudt.lib', 'advapi32.lib', 'user32.lib', 'kernel32.lib']
     for sub, short, macro in components:
         folder = Path(sub)
@@ -623,14 +640,18 @@ int main(void) {int a,b,c; const char *id=0,*v=0;int patch;
 sasl_version_info(&id,&v,&a,&b,&c,&patch);return a!=2||b!=1||c!=23;}""", 'libsasl.lib')
 
 
-def ldap():
+def sdk_headers(directory):
     # Recover only the PHP SDK's Windows configuration headers. Never use its x86 objects or libraries.
     ref = SOURCES['sdk54']
     run('curl.exe', '-fsSL', '--retry', '2', '--max-time', '180', ref['url'], '-o', 'sdk.7z')
     if sha(Path('sdk.7z')) != ref['sha256']:
         raise ValueError('Unexpected SDK digest')
-    run('7z', 'x', '-osdk', 'sdk.7z', 'deps/include/openldap/*')
-    include = Path('sdk/deps/include/openldap')
+    run('7z', 'x', '-osdk', 'sdk.7z', 'deps/include/' + directory + '/*')
+    return Path('sdk/deps/include') / directory
+
+
+def ldap():
+    include = sdk_headers('openldap')
     for name in ['portable.h', 'lber_types.h', 'ldap_features.h', 'ldap_config.h']:
         s = (include / name).read_text(encoding='latin1')
         s = s.replace('LBER_SOCKET_T int', 'LBER_SOCKET_T __int64').replace('20319', '20342')
