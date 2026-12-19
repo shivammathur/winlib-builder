@@ -460,6 +460,8 @@ ffi_call(&cif,FFI_FN(increment),&result,v);return result!=42;}""", 'libffi.lib',
 def mpir():
     from collections import defaultdict
     run('cmd', '/c', 'prebuild.bat', 'gc', 'x64', cwd='build.vc9')
+    cfg = Path('config.h')
+    cfg.write_text(cfg.read_text().replace('#  define HAVE_STDINT_H 1', '/* No stdint.h in VC9 */'))
     headers('mpir.h gmp.h', INC / 'mpir')
     dirs = defaultdict(list)
     for source in project('build.vc9/lib_mpir_gc/lib_mpir_gc.vcproj'):
@@ -581,6 +583,26 @@ int main(void) {EnchantBroker *b=enchant_broker_init();if(!b)return 1;enchant_br
           'libenchant.lib', ['/I' + str(INC / 'glib-2.0')])
 
 
+def vpx():
+    # Portable encoder/decoder source set from the 0.9.2 generic-gnu configure target.
+    # Use the Windows thread implementation and VC9's built-in integer types.
+    for f in ['vpx_config.h', 'vpx_version.h']:
+        copy(HERE / 'vpx' / f, f)
+    Path('vpx_config.c').write_text('const char *vpx_codec_build_config(void) {return "VC9 Win64 portable C";}\n')
+    for p in Path('vpx').glob('*.h'):
+        copy(p, INC / 'vpx' / p.name)
+    sources = (HERE / 'vpx/sources.txt').read_text().split()
+    static('vpxmt', objects('vpx', sources, ['/I.', '/Dinline=__inline', '/D_CRT_NONSTDC_NO_WARNINGS']))
+    smoke("""#include <vpx/vpx_encoder.h>
+#include <vpx/vp8cx.h>
+#include <vpx/vp8dx.h>
+int main(void) {
+    vpx_codec_enc_cfg_t cfg;
+    return vpx_codec_version()!=0x902 || vpx_codec_enc_config_default(&vpx_codec_vp8_cx_algo,&cfg,0) ||
+           !vpx_codec_iface_name(&vpx_codec_vp8_dx_algo);
+}""", 'vpxmt.lib')
+
+
 GROUPS = {'base': [('zlib-1.2.7', zlib), ('libbz2-1.0.6', bzip), ('dirent-20080629', dirent), ('libjpeg-8d', jpeg)]}
 
 
@@ -606,6 +628,9 @@ GROUPS['mpir'] = [('mpir-2.5.1', mpir)]
 GROUPS['spelling'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
                       ('gettext-0.17', lambda: gnu('intl')), ('libffi-3.0.11', ffi),
                       ('glib-2.34.3', glib), ('enchant-1.6.0', enchant)]
+
+
+GROUPS['vpx'] = [('libvpx-0.9.2', vpx)]
 
 
 def inventory():
