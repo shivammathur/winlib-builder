@@ -445,10 +445,11 @@ def ffi():
 """)
     copy('src/x86/ffitarget.h', Path('include/ffitarget.h'))
     headers('include/ffi.h include/fficonfig.h include/ffitarget.h')
-    run('cl', '/nologo', '/EP', '/P', '/Fiwin64.asm', '/TC', '/Iinclude', 'src/x86/win64.S')
+    asm = sp.check_output(['cl', '/nologo', '/EP', '/TC', '/Iinclude', 'src/x86/win64.S'])
+    Path('win64.asm').write_bytes(asm)
     run('ml64', '/nologo', '/c', 'win64.asm')
     obj = objects('ffi', 'src/prep_cif.c src/types.c src/raw_api.c src/java_raw_api.c src/closures.c src/x86/ffi.c',
-                  ['/Iinclude', '/DFFI_BUILDING'])
+                  ['/Iinclude', '/DFFI_BUILDING', '/DFFI_STATIC_BUILD'])
     static('libffi', obj + ['win64.obj'])
     smoke("""#include <ffi.h>
 int increment(int x){return x+1;}
@@ -526,7 +527,9 @@ def glib():
     projdir = Path('build/win32/vs9')
     macros = {x.get('Name'): x.get('Value') for x in ET.parse(projdir / 'glib.vsprops').iter('UserMacro')}
     inc = INC / 'glib-2.0'
-    flags = ['/I.', '/Iglib', '/Igmodule', '/Igobject', '/Igio', '/DHAVE_CONFIG_H', '/D_WIN32_WINNT=0x0600']
+    flags = ['/I.', '/Iglib/pcre', '/Iglib', '/Igmodule', '/Igobject', '/Igio', '/DHAVE_CONFIG_H', '/D_WIN32_WINNT=0x0600',
+             '/DGLIB_VERSION_MIN_REQUIRED=GLIB_VERSION_2_34',
+             '/DLIBDIR="/irrelevant/lib"']
     libs = ['libintl.lib', 'libiconv.lib', 'advapi32.lib', 'user32.lib', 'shell32.lib',
             'ole32.lib', 'ws2_32.lib', 'winmm.lib', 'shlwapi.lib', 'uuid.lib']
     for part in ['glib', 'gmodule', 'gthread', 'gobject', 'gio']:
@@ -540,8 +543,8 @@ def glib():
             macro = 'GlibGenerate' + part.capitalize() + 'Def' + ('W64' if part in ('glib', 'gmodule') else '')
             args = macros[macro].split('&& cl ')[1].split('>>')[0].split()
             deffile = (projdir / (part + '.def')).resolve()
-            run('cl', '/nologo', '/TC', '/P', '/Fi' + str(deffile), *args, cwd=projdir)
-            deffile.write_text('EXPORTS\n' + deffile.read_text())
+            symbols = sp.check_output(['cl', '/nologo', '/TC', *args], cwd=projdir)
+            deffile.write_bytes(b'EXPORTS\r\n' + symbols)
         obj = objects(part, project(p), flags + opts)
         if part == 'gobject':
             libs.append('libffi.lib')
