@@ -27,7 +27,7 @@ os.environ['CPU'] = 'AMD64'
 
 
 def run(*cmd, cwd=None):
-    r = sp.run([str(c) for c in cmd], cwd=cwd, stdout=sp.PIPE, stderr=sp.STDOUT)
+    r = sp.run([str(c) for c in cmd], cwd=cwd, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.STDOUT, timeout=600)
     log = r.stdout.decode(errors='replace')
     if r.returncode:
         print('Failed:', *cmd[:9], 'exit', r.returncode)
@@ -407,8 +407,14 @@ int main(void) {xsltInit();exsltRegisterAll();xsltCleanupGlobals();return LIBXSL
 def pq():
     src = Path.cwd() / 'src'
     os.chdir(src / 'interfaces/libpq')
-    for name, suffix, conf in [('libpq', '', 'Release'), ('libpqd', '_debug', 'Debug')]:
+    os.environ['COPYCMD'] = '/Y'
+    make = Path('win32.mak')
+    make.write_text(make.read_text().replace('/machine:$(CPU)', '/machine:x64'))
+    text = Path('libpqddll.def').read_text().replace('LIBRARY LIBPQD', 'LIBRARY LIBPQ_DEBUG')
+    Path('libpq_debugdll.def').write_text(text)
+    for name, suffix, conf in [('libpq', '', 'Release'), ('libpq_debug', '_debug', 'Debug')]:
         run('nmake', '/nologo', '/f', 'win32.mak', 'CPU=AMD64', 'ADD_SECLIB=', 'USE_SSL=1',
+            'ADD_DEFINES=/DWIN64 /GS', 'OUTFILENAME=libpq' + suffix,
             'SSL_INC=' + str(INC), 'SSL_LIB_PATH=' + str(LIB), *(['DEBUG=1'] if suffix else []))
         for ext, tail in [('.lib', '_a'), ('dll.lib', ''), ('dll.exp', '')]:
             f = Path(conf) / (name + ext)
@@ -714,7 +720,9 @@ def png_dll():
     for suffix in ('', '_debug'):
         name = 'libpng' + suffix
         flags = ['/DPNG_BUILD_DLL', '/DPNG_NO_MODULEDEF']
-        shared(name, objects(name, sources, flags, bool(suffix)), 'zlib_a.lib')
+        # The older 1.2.29 Windows .def file also exposes the two memory helpers.
+        extra = ['/export:png_destroy_struct', '/export:png_destroy_struct_2'] if version == '1.2.29' else []
+        shared(name, objects(name, sources, flags, bool(suffix)), 'zlib_a.lib', *extra)
     smoke("""#define PNG_USE_DLL
 #include <png.h>
 #include <string.h>
