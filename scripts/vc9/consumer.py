@@ -1,10 +1,10 @@
 """Compile PHP against only the staged VC9 x64 packages and execute extension checks."""
-from pathlib import Path
 import os
 import re
 import sys
+from pathlib import Path
 
-from build import WORK, run, copy, unpack, machine
+from build import WORK, copy, machine, run, unpack
 
 
 def test(version):

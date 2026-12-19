@@ -2,7 +2,6 @@
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import struct
@@ -11,6 +10,9 @@ import sys
 import tarfile
 import traceback
 import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from verify import machine
 
 HERE = Path(__file__).resolve().parent
 WORK = Path('D:/vc9')
@@ -28,14 +30,14 @@ os.environ['CPU'] = 'AMD64'
 
 
 def run(*cmd, cwd=None):
-    r = sp.run([str(c) for c in cmd], cwd=cwd, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.STDOUT, timeout=600)
+    r = sp.run([str(c) for c in cmd], cwd=cwd, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.STDOUT, timeout=600, check=False)
     log = r.stdout.decode(errors='replace')
     if r.returncode:
         print('Failed:', *cmd[:9], 'exit', r.returncode)
-        print('\n'.join([s for s in log.splitlines() if re.search('error |fatal|unresolved|cannot|not found', s, re.I)][:12]))
+        print('\n'.join([s for s in log.splitlines() if re.search('error |fatal|unresolved|cannot|not found', s, re.IGNORECASE)][:12]))
         print(log[-1800:])
         raise RuntimeError(str(cmd[0]))
-    return log
+    return log.replace('\r\n', '\n')
 
 
 def sha(path):
@@ -116,18 +118,6 @@ def shared(name, obj, *args):
     run('link', '/nologo', '/DLL', '/machine:x64', '/manifest', '/DEBUG', '/OPT:REF', '/out:' + str(dst),
         '/implib:' + str(LIB / (name + '.lib')), *obj, *args)
     manifest(dst)
-
-
-def machine(p):
-    if p.suffix.lower() in ['.exe', '.dll', '.t']:
-        b = p.read_bytes()
-        offset = struct.unpack_from('<I', b, 60)[0]
-        if b[offset:offset+6] != b'PE\0\0\x64\x86':
-            raise ValueError('Not an AMD64 image: ' + str(p))
-    elif p.suffix.lower() == '.lib':
-        headers = run('dumpbin', '/headers', p).lower()
-        if '8664' not in headers or 'machine (x86)' in headers or 'machine : 14c' in headers:
-            raise ValueError('Not an AMD64 library: ' + str(p))
 
 
 def smoke(src, libs, flags=()):
@@ -576,8 +566,7 @@ def icu():
         '/out:' + str(BIN / 'icudt49.dll'), '/implib:' + str(LIB / 'icudt.lib'), 'icudt49.obj')
     components = [('common','uc','COMMON'), ('i18n','in','I18N'), ('io','io','IO'),
                   ('layout','le','LAYOUT'), ('layoutex','lx','LAYOUTEX'), ('tools/toolutil','tu','TOOLUTIL')]
-    for name in ('LEFontInstance LEGlyphFilter LEGlyphStorage LEInsertionList LELanguages LEScripts '
-                 'LESwaps LETypes LayoutEngine loengine').split():
+    for name in ['LEFontInstance', 'LEGlyphFilter', 'LEGlyphStorage', 'LEInsertionList', 'LELanguages', 'LEScripts', 'LESwaps', 'LETypes', 'LayoutEngine', 'loengine']:
         copy('layout/' + name + '.h', INC / 'layout' / (name + '.h'))
     copy('layoutex/layout', INC / 'layout')
     includes = ['/I' + str(Path(d).resolve()) for d, _, _ in components]
@@ -853,7 +842,7 @@ def main(group):
             for n in changed:
                 copy(WORK / 'deps' / n, OUT / name / n)
             print('VERIFIED', name, len(changed), flush=True)
-        except Exception:
+        except (OSError, ValueError, KeyError, RuntimeError, StopIteration, ET.ParseError, sp.SubprocessError, tarfile.TarError):
             traceback.print_exc()
             failures.append(name)
         finally:

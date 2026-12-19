@@ -3,7 +3,8 @@ $root = Join-Path $env:RUNNER_TEMP 'vc9'
 New-Item -ItemType Directory -Path $root -Force | Out-Null
 function Receive-Installer([string]$url, [string]$dest, [string]$digest) {
     if (!(Test-Path $dest) -or (Get-FileHash $dest -Algorithm SHA256).Hash -ne $digest) {
-        & curl.exe -fLsS --retry 3 --retry-delay 8 --retry-max-time 480 --connect-timeout 25 --speed-limit 8192 --speed-time 60 --max-time 360 -o $dest $url
+        Write-Host "Fetching $(Split-Path $dest -Leaf)"
+        & curl.exe -fLsS --retry 2 --retry-delay 8 --retry-max-time 900 --connect-timeout 25 --speed-limit 8192 --speed-time 60 --max-time 840 -o $dest $url
         if ($LASTEXITCODE -ne 0) { throw "Unable to download $dest" }
     }
     if ((Get-FileHash $dest -Algorithm SHA256).Hash -ne $digest) { throw "Incorrect digest for $dest" }
