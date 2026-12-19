@@ -9,6 +9,27 @@ permissions:
   actions: read
 
 jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [spelling]
+    name: VC9 x64 / ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compile, link and run x64 tests
+        shell: pwsh
+        run: ./scripts/vc9/setup.ps1 ${{ matrix.group }}
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('out/**') != ''
+        with:
+          name: vc9-x64-${{ matrix.group }}
+          path: out/
+          if-no-files-found: error
+
   kit:
     runs-on: ubuntu-latest
     name: Assemble PHP ${{ matrix.series }} dependencies
@@ -28,27 +49,33 @@ jobs:
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v7
         with:
-          pattern: vc9-x64-ldap
-          path: inputs
+          name: vc9-x64-ldap
+          path: inputs/vc9-x64-ldap
           run-id: 50434564928
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v7
         with:
-          pattern: vc9-x64-pq
-          path: inputs
+          name: vc9-x64-pq
+          path: inputs/vc9-x64-pq
           run-id: 50434464823
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v7
         with:
-          pattern: vc9-x64-mpir53
-          path: inputs
+          name: vc9-x64-mpir53
+          path: inputs/vc9-x64-mpir53
           run-id: 50435333748
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v7
         with:
-          pattern: vc9-x64-xml
-          path: inputs
+          name: vc9-x64-xml
+          path: inputs/vc9-x64-xml
           run-id: 50435486086
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: vc9-x64-spelling
+          path: inputs/vc9-x64-spelling
+          run-id: 50436112936
           github-token: ${{ github.token }}
       - name: Check the x64 binaries and compare with the x86 SDK
         run: python3 scripts/vc9/kit.py ${{ matrix.series }}

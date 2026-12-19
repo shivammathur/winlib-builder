@@ -661,6 +661,8 @@ def glib():
     for h in Path('glib/deprecated').glob('*.h'):
         copy(h, inc / 'glib/deprecated' / h.name)
     headers('glib/glib.h glib/glibconfig.h glib/glib-unix.h glib/glib-object.h gmodule/gmodule.h', inc)
+    copy('gobject/gobjectnotifyqueue.c', inc / 'gobject/gobjectnotifyqueue.c')
+    copy('gio/gschema.dtd', WORK / 'deps/share/glib-2.0/schemas/gschema.dtd')
     copy('glib/glibconfig.h', LIB / 'glib-2.0/include/glibconfig.h')
     smoke("""#include <glib.h>
 int main(void) {gchar *s=g_strdup("php");g_free(s);
@@ -669,9 +671,16 @@ return sizeof(gsize)!=8 || glib_major_version!=2 || glib_minor_version!=34 || gl
 
 
 def enchant():
-    headers('src/enchant.h')
+    # Use the Win64 type in the supplied config.h. config.h.win32 hardcodes a 32-bit ssize_t.
+    header = Path('src/enchant.h').read_text()
+    prefix = """#if defined(_MSC_VER) && defined(_WIN64) && !defined(ssize_t) && !defined(SSIZE_T_DEFINED)
+typedef __int64 ssize_t;
+#define SSIZE_T_DEFINED
+#endif
+"""
+    (INC / 'enchant.h').write_text(prefix + header)
     flags = ['/I' + str(INC / 'glib-2.0'), '/Isrc', '/Isrc/ispell', '/Isrc/myspell', '/D_ENCHANT_BUILD=1',
-             '/D_WINDOWS', '/D_USRDLL', '/DHUNSPELL_STATIC', '/EHsc', '/DENCHANT_VERSION_STRING="1.6.0"']
+             '/D_WINDOWS', '/D_USRDLL', '/DHUNSPELL_STATIC', '/EHsc', '/FIsrc/config.h']
     libs = ['glib-2.0.lib', 'gmodule-2.0.lib', 'user32.lib', 'advapi32.lib', 'shell32.lib', 'ole32.lib', 'shlwapi.lib']
     for name in ['libenchant', 'libenchant_ispell', 'libenchant_myspell']:
         p = Path('msvc') / (name + '.vcproj')
@@ -682,6 +691,11 @@ def enchant():
         shared(name, objects(name, files, flags), *libs)
         if name == 'libenchant':
             libs.append(name + '.lib')
+    for name, src in [('enchant', 'enchant-ispell'), ('enchant-lsmod', 'enchant-lsmod')]:
+        exe = BIN / (name + '.exe')
+        run('cl', '/MD', '/Isrc', '/I' + str(INC / 'glib-2.0'), '/FIsrc/config.h', '/DVERSION="1.6.0"',
+            'tests/' + src + '.c', '/Fe' + str(exe), '/link', '/manifest', *libs)
+        manifest(exe)
     smoke("""#include <string.h>
 #include <enchant.h>
 int main(void) {EnchantBroker *b=enchant_broker_init();if(!b)return 1;enchant_broker_free(b);return strcmp(enchant_get_version(), "1.6.0");}""",
