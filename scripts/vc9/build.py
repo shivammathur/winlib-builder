@@ -515,21 +515,49 @@ ffi_call(&cif,FFI_FN(increment),&result,v);return result!=42;}""", 'libffi.lib',
 
 def mpir():
     from collections import defaultdict
-    run('cmd', '/c', 'prebuild.bat', 'gc', 'x64', cwd='build.vc9')
-    cfg = Path('config.h')
-    cfg.write_text(cfg.read_text().replace('#  define HAVE_STDINT_H 1', '/* No stdint.h in VC9 */'))
+    legacy = Path.cwd().name == 'mpir-1.3.1'
+    if legacy:
+        # This revision expects the public MSVC header and the precomputed
+        # 64-bit tables. The SDK header has separate _WIN32 and _WIN64 cases.
+        header = sdk_headers('mpir', 'sdk53') / 'mpir.h'
+        for dst in ['mpir.h', 'gmp.h']:
+            copy(header, dst)
+        copy('build.vc9/config.gc', 'config.h')
+        copy('mpn/generic/gmp-mparam.h', 'gmp-mparam.h')
+        for tool, args in [('fib', ['header', 'table']), ('bases', ['header', 'table']),
+                           ('psqr', ['']), ('fac_ui', [''])]:
+            gen = 'gen-' + tool
+            run('cl', '/MD', '/D_CRT_SECURE_NO_WARNINGS', gen + '.c')
+            manifest(Path(gen + '.exe'))
+            for mode in args:
+                base = {'fib':'fib_table', 'bases':'mp_bases', 'psqr':'perfsqr', 'fac_ui':'fac_ui'}[tool]
+                target = Path(base + ('.c' if mode == 'table' else '.h'))
+                target.write_text(run(Path.cwd() / (gen + '.exe'), *mode.split(), '64', '0'))
+    else:
+        run('cmd', '/c', 'prebuild.bat', 'gc', 'x64', cwd='build.vc9')
+        cfg = Path('config.h')
+        cfg.write_text(cfg.read_text().replace('#  define HAVE_STDINT_H 1', '/* No stdint.h in VC9 */'))
     headers('mpir.h gmp.h config.h gmp-mparam.h', INC / 'mpir')
     dirs = defaultdict(list)
     for source in project('build.vc9/lib_mpir_gc/lib_mpir_gc.vcproj'):
+        if legacy and source.parent.name.lower() == 'win32':
+            continue
+        if legacy and source.parent.name.lower() == 'x64':
+            source = Path.cwd() / source.name
         dirs[source.parent].append(source)
     objs = []
     for i, files in enumerate(dirs.values()):
         objs.extend(objects('mpir-' + str(i), files, ['/I.', '/D_LIB', '/DHAVE_CONFIG_H']))
     Path('objects.lst').write_text('\n'.join(str(p) for p in objs))
     run('lib', '/nologo', '/machine:x64', '/out:' + str(LIB / 'mpir_a.lib'), '@objects.lst')
-    smoke("""#include <mpir/mpir.h>
+    check = """#include <mpir/mpir.h>
+#if __MPIR_VERSION != MAJOR_EXPECTED || __MPIR_VERSION_MINOR != MINOR_EXPECTED || __MPIR_VERSION_PATCHLEVEL != 1
+#error Wrong MPIR version
+#endif
 int main(void) {mpz_t a; int bad; mpz_init_set_ui(a,6); mpz_mul_ui(a,a,7);
-bad=mpz_cmp_ui(a,42);mpz_clear(a);return bad || GMP_LIMB_BITS!=64;}""", 'mpir_a.lib')
+bad=mpz_cmp_ui(a,42);mpz_clear(a);return bad || GMP_LIMB_BITS!=64 || sizeof(mp_limb_t)!=8;}"""
+    smoke(check.replace('MAJOR_EXPECTED', '1' if legacy else '2').replace('MINOR_EXPECTED', '3' if legacy else '5'),
+          'mpir_a.lib')
 
 
 def icu():
@@ -683,9 +711,9 @@ int main(void) {int a,b,c; const char *id=0,*v=0;int patch;
 sasl_version_info(&id,&v,&a,&b,&c,&patch);return a!=2||b!=1||c!=23;}""", 'libsasl.lib')
 
 
-def sdk_headers(directory):
+def sdk_headers(directory, reference='sdk54'):
     # Recover only the PHP SDK's Windows configuration headers. Never use its x86 objects or libraries.
-    ref = SOURCES['sdk54']
+    ref = SOURCES[reference]
     run('curl.exe', '-fsSL', '--retry', '2', '--max-time', '180', ref['url'], '-o', 'sdk.7z')
     if sha(Path('sdk.7z')) != ref['sha256']:
         raise ValueError('Unexpected SDK digest')
@@ -791,6 +819,7 @@ GROUPS['xml'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
 GROUPS['clients'] = [('imap-2007e', imap), ('net-snmp-5.4.2.1', snmp), ('libffi-3.0.11', ffi)]
 GROUPS['pq'] = [('openssl-0.9.8zf', ssl), ('libpq-8.3.6', pq)]
 GROUPS['icu'] = [('icu4c-49.1.2', icu)]
+GROUPS['mpir53'] = [('mpir-1.3.1', mpir)]
 GROUPS['mpir'] = [('mpir-2.5.1', mpir)]
 GROUPS['spelling'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
                       ('gettext-0.17', lambda: gnu('intl')), ('libffi-3.0.11', ffi),

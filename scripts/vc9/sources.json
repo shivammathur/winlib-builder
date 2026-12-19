@@ -111,6 +111,10 @@
     "sha256": "2a7b90f77dc350cc52cb239acdfead3459465241e0dc8b2068af5f796185c748",
     "url": "https://codeload.github.com/winlibs/libxslt/zip/c0bb4afb9062ef05594eef1d2b54395e572f0502"
   },
+  "mpir-1.3.1": {
+    "sha256": "31cef70b38980fd69408812021c6057c7ae2ae2d698f045b6c8efc3d33fe3f31",
+    "url": "https://codeload.github.com/wbhart/mpir/zip/1c2f0506f5b5c2942339ea7d19d43fa1f82bde55"
+  },
   "mpir-2.5.1": {
     "sha256": "a390c8c7ef70f49d927e991b6d054e7544ae672bf323f39227cb9ef30af38c06",
     "url": "https://codeload.github.com/winlibs/mpir/zip/46cef742c21f6923054058bfce68f10fe1d48715"
@@ -142,6 +146,10 @@
   "sdk": {
     "sha256": "8d202f7b8b7db87fd71aa7c4a1c757fcb3f6ca49e8b3f4b742c299d6c6fffb48",
     "url": "https://codeload.github.com/php/php-sdk-binary-tools/zip/a05a0b4713671f0939dde9759659f76e808f6578"
+  },
+  "sdk53": {
+    "sha256": "1259d979a473349a8fca2240ddd89b36d0bd1db58d80d7341daf30650d80aece",
+    "url": "https://downloads.php.net/~windows/php-sdk/archives/deps-5.3-vc9-x86_2014-09.7z"
   },
   "sdk54": {
     "sha256": "3ce5eb6cfb0ead22449af7b9d656728ee7e2bee95174ff18dc2e703cdf34cc42",
