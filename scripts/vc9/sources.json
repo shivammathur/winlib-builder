@@ -1,4 +1,16 @@
 {
+  "apache-2.2.11": {
+    "sha256": "3ce5eb6cfb0ead22449af7b9d656728ee7e2bee95174ff18dc2e703cdf34cc42",
+    "url": "https://downloads.php.net/~windows/php-sdk/archives/deps-5.4-vc9-x86_2015-05.7z"
+  },
+  "apache-2.3.13": {
+    "sha256": "3ce5eb6cfb0ead22449af7b9d656728ee7e2bee95174ff18dc2e703cdf34cc42",
+    "url": "https://downloads.php.net/~windows/php-sdk/archives/deps-5.4-vc9-x86_2015-05.7z"
+  },
+  "apache-2.4.3": {
+    "sha256": "3ce5eb6cfb0ead22449af7b9d656728ee7e2bee95174ff18dc2e703cdf34cc42",
+    "url": "https://downloads.php.net/~windows/php-sdk/archives/deps-5.4-vc9-x86_2015-05.7z"
+  },
   "builder": {
     "sha256": "f08365159b3bb8f1b9df45102dcc0c1b3a6cb600bc703bbe9593495dc66a7d8f",
     "url": "https://codeload.github.com/shivammathur/php-builder-windows/zip/757a65591ab8048dcb4ce6f71d28c1384225c5d7"

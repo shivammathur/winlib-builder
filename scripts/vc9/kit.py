@@ -11,7 +11,7 @@ from verify import compare
 def selected(group, package, path):
     # Several recipes need their own prerequisites. Use one authoritative copy.
     for prefixes, owner in [(('dirent-', 'zlib-'), 'base'), (('libiconv-', 'gettext-'), 'text'),
-                            (('openssl-',), 'net'), (('libffi-',), 'clients')]:
+                            (('openssl-',), 'net'), (('libffi-',), 'clients'), (('net-snmp-',), 'snmp')]:
         if package.startswith(prefixes) and not group.startswith(owner):
             return False
     # The x86 kits mix static libraries and command line tools with older DLLs.
@@ -29,8 +29,7 @@ def assemble(inputs, kit, series, reference):
     groups = ['base', 'text', 'graphics', 'clients', 'xml', 'xmldebug', 'xsltdll', 'icu', 'ldap', 'pq',
               'net' + key, 'png' + key]
     groups += ['mpir53'] if key == '53' else ['mpir', 'vpx']
-    if (inputs / 'vc9-x64-spelling').is_dir():
-        groups.append('spelling')
+    groups.extend(['spelling', 'firebird', 'snmp'])
     files = {}
     deps = kit / 'deps'
     deps.mkdir(parents=True)
@@ -52,6 +51,10 @@ def assemble(inputs, kit, series, reference):
             shutil.copyfile(file, target)
         if len(files) == before:
             raise ValueError('Missing dependency group ' + group)
+    # Preserve the historical singular/plural spelling for each series.
+    template = deps / ('templates' if series == '5.3' else 'template')
+    template.mkdir()
+    shutil.copyfile(deps / 'bin/openssl.cnf', template / 'openssl.cnf')
     report = compare(deps, reference, series)
     report['packages'] = sorted(set(files.values()))
     report['status'] = 'Partial VC9 x64 test kit'

@@ -12,6 +12,7 @@ import traceback
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from apache import build_apache
 from verify import machine
 
 HERE = Path(__file__).resolve().parent
@@ -49,11 +50,17 @@ def unpack(name):
     source = WORK / name
     source.mkdir(exist_ok=True)
     package = WORK / (name + '.archive')
-    run('curl.exe', '-fsSL', '--retry', '3', '--max-time', '360', spec['url'], '-o', package)
+    if name.startswith('apache-'):
+        package = WORK / 'apache-sdk.7z'
+    if not package.exists() or sha(package) != spec['sha256']:
+        run('curl.exe', '-fsSL', '--retry', '3', '--max-time', '360', spec['url'], '-o', package)
     if sha(package) != spec['sha256']:
         raise ValueError('Unexpected source digest for ' + name)
     print('Extracting', name, flush=True)
-    if spec['url'].endswith(('.tar.bz2', '.tar.xz')):
+    if name.startswith('apache-'):
+        sub = 'apache2_' + name.split('.')[1]
+        run('7z', 'x', '-y', '-o' + str(source), package, 'deps/include/' + sub + '/*', 'deps/lib/' + sub + '/*.lib')
+    elif spec['url'].endswith(('.tar.bz2', '.tar.xz')):
         # bsdtar on the Windows runners can stall on these legacy archives.
         with tarfile.open(package) as archive:
             for member in archive:
@@ -761,6 +768,15 @@ def sdk_headers(directory, reference='sdk54'):
     return Path('sdk/deps/include') / directory
 
 
+def apache():
+    sub = 'apache2_' + Path.cwd().name.split('.')[1]
+    headers = Path('deps/include') / sub
+    apr = headers / 'apr.h'
+    apr.write_text(apr.read_text().replace('#ifdef WIN64', '#if defined(WIN64) || defined(_WIN64)'))
+    copy(headers, INC / sub)
+    build_apache(Path('deps/lib') / sub, LIB / sub, run, machine)
+
+
 def firebird():
     # Only MSVC import libraries are needed. Firebird supplies its runtime separately.
     copy(sdk_headers('interbase'), INC / 'interbase')
@@ -883,6 +899,7 @@ GROUPS['xml'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
                  ('libxml2-2.7.8', xml), ('libxslt-1.1.27', xslt)]
 GROUPS['clients'] = [('imap-2007e', imap), ('libffi-3.0.11', ffi)]
 GROUPS['snmp'] = [('openssl-0.9.8zf', ssl), ('net-snmp-5.4.2.1', snmp)]
+GROUPS['apache'] = [('apache-' + v, apache) for v in ['2.2.11', '2.3.13', '2.4.3']]
 GROUPS['firebird'] = [('firebird-2.5.0', firebird)]
 GROUPS['pq'] = [('openssl-0.9.8zf', ssl), ('libpq-8.3.6', pq)]
 GROUPS['icu'] = [('icu4c-49.1.2', icu)]

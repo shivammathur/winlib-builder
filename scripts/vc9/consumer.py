@@ -33,7 +33,7 @@ def test(version):
                '--with-openssl=shared', '--with-gd=shared', '--with-iconv', '--with-mcrypt', '--with-gettext=shared',
                '--with-libxml', '--with-dom', '--with-simplexml', '--with-xsl=shared', '--with-tidy=shared',
                '--enable-intl=shared', '--with-gmp=shared', '--with-imap=shared', '--with-ldap=shared',
-               '--with-snmp=shared', '--with-pgsql=shared', '--enable-pdo', '--with-pdo-pgsql=shared']
+               '--with-enchant=shared', '--with-snmp=shared', '--with-pgsql=shared', '--enable-pdo', '--with-pdo-pgsql=shared']
     print(run('cscript', '//nologo', 'configure.js', *options)[-5300:])
     make = Path('Makefile')
     text = make.read_text()
@@ -60,7 +60,7 @@ def test(version):
     script.write_text("""<?php
 // PHP 5 uses sizeof(long) for PHP_INT_SIZE. Windows uses LLP64.
 echo PHP_VERSION, " integer bytes ", PHP_INT_SIZE, PHP_EOL;
-foreach (array('zlib','bz2','gd','openssl','curl','iconv','gettext','mcrypt','libxml','dom','SimpleXML','xsl','tidy','intl','gmp','imap','ldap','snmp','pgsql','pdo_pgsql') as $name) {
+foreach (array('zlib','bz2','gd','openssl','curl','iconv','gettext','mcrypt','libxml','dom','SimpleXML','xsl','tidy','intl','gmp','imap','ldap','snmp','pgsql','pdo_pgsql','enchant') as $name) {
     if (!extension_loaded($name)) {echo "Missing $name", PHP_EOL; exit(1);}
 }
 $v = curl_version();
@@ -76,6 +76,7 @@ $checks = array(
     'tidy' => (bool)tidy_parse_string('<p>VC9</p>'),
     'intl' => INTL_ICU_VERSION === '49.1.2' && collator_compare(collator_create('en_US'), 'a', 'b') < 0,
     'gmp' => gmp_strval(gmp_mul(6,7)) === '42',
+    'enchant' => (bool)enchant_broker_init(),
     'imap' => imap_base64('VkM5') === 'VC9',
     'ldap' => is_array(ldap_explode_dn('cn=test,dc=example', 0)),
     'snmp' => is_bool(snmp_get_quick_print()),
