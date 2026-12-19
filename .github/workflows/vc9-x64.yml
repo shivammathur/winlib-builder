@@ -1,0 +1,30 @@
+name: VC9 x64 dependencies
+on:
+  push:
+    branches: [feature/vc9-x64-dependencies]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [base]
+    name: VC9 x64 / ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compile, link and run x64 tests
+        shell: pwsh
+        run: ./scripts/vc9/setup.ps1 ${{ matrix.group }}
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('out/**') != ''
+        with:
+          name: vc9-x64-${{ matrix.group }}
+          path: out/
+          if-no-files-found: error
