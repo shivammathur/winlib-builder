@@ -6,7 +6,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   build:
@@ -14,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [spelling]
+        group: [spelling, firebird]
     name: VC9 x64 / ${{ matrix.group }}
     steps:
       - uses: actions/checkout@v6
@@ -29,81 +28,3 @@ jobs:
           name: vc9-x64-${{ matrix.group }}
           path: out/
           if-no-files-found: error
-
-  kit:
-    runs-on: ubuntu-latest
-    name: Assemble PHP ${{ matrix.series }} dependencies
-    strategy:
-      fail-fast: false
-      matrix:
-        series: ['53', '54']
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: vc9-x64-!(xml)
-          path: inputs
-          run-id: 50434740606
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v7
-        with:
-          name: vc9-x64-ldap
-          path: inputs/vc9-x64-ldap
-          run-id: 50434564928
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v7
-        with:
-          name: vc9-x64-pq
-          path: inputs/vc9-x64-pq
-          run-id: 50434464823
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v7
-        with:
-          name: vc9-x64-mpir53
-          path: inputs/vc9-x64-mpir53
-          run-id: 50435333748
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v7
-        with:
-          name: vc9-x64-xml
-          path: inputs/vc9-x64-xml
-          run-id: 50435486086
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v7
-        with:
-          name: vc9-x64-spelling
-          path: inputs/vc9-x64-spelling
-          run-id: 50436112936
-          github-token: ${{ github.token }}
-      - name: Check the x64 binaries and compare with the x86 SDK
-        run: python3 scripts/vc9/kit.py ${{ matrix.series }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: deps-5.${{ matrix.series == '53' && '3' || '4' }}-vc9-x64-partial
-          path: kit/
-          if-no-files-found: error
-
-  php:
-    needs: kit
-    runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        series: ['53', '54']
-        mode: [nts, ts]
-    name: VC9 x64 / php${{ matrix.series }}-${{ matrix.mode }}
-    env:
-      THREAD_SAFETY: ${{ matrix.mode }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v7
-        with:
-          name: deps-5.${{ matrix.series == '53' && '3' || '4' }}-vc9-x64-partial
-          path: kit
-      - name: Compile and run the PHP CLI
-        shell: pwsh
-        run: ./scripts/vc9/setup.ps1 php${{ matrix.series }}

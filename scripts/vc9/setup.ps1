@@ -35,6 +35,7 @@ $compiler = (Get-Command cl.exe).Source
 Write-Host "VC9 compiler: $compiler"
 if (!$compiler.StartsWith($root)) { throw 'Compiler does not belong to VC9 installation' }
 $env:VCToolsRoot = $root
+if ($args[0] -eq 'environment') { return }
 $env:_CL_ = '/nologo'
 if ($args[0] -in 'php53', 'php54') {
     Remove-Item Env:_CL_

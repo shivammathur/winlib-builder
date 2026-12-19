@@ -680,7 +680,7 @@ typedef __int64 ssize_t;
 """
     (INC / 'enchant.h').write_text(prefix + header)
     flags = ['/I' + str(INC / 'glib-2.0'), '/Isrc', '/Isrc/ispell', '/Isrc/myspell', '/D_ENCHANT_BUILD=1',
-             '/D_WINDOWS', '/D_USRDLL', '/DHUNSPELL_STATIC', '/EHsc', '/FIsrc/config.h']
+             '/D_WINDOWS', '/D_USRDLL', '/DHUNSPELL_STATIC', '/EHsc', '/FI' + str(Path('src/config.h').resolve())]
     libs = ['glib-2.0.lib', 'gmodule-2.0.lib', 'user32.lib', 'advapi32.lib', 'shell32.lib', 'ole32.lib', 'shlwapi.lib']
     for name in ['libenchant', 'libenchant_ispell', 'libenchant_myspell']:
         p = Path('msvc') / (name + '.vcproj')
@@ -693,7 +693,7 @@ typedef __int64 ssize_t;
             libs.append(name + '.lib')
     for name, src in [('enchant', 'enchant-ispell'), ('enchant-lsmod', 'enchant-lsmod')]:
         exe = BIN / (name + '.exe')
-        run('cl', '/MD', '/Isrc', '/I' + str(INC / 'glib-2.0'), '/FIsrc/config.h', '/DVERSION="1.6.0"',
+        run('cl', '/MD', '/Isrc', '/I' + str(INC / 'glib-2.0'), '/FI' + str(Path('src/config.h').resolve()), '/DVERSION="1.6.0"',
             'tests/' + src + '.c', '/Fe' + str(exe), '/link', '/manifest', *libs)
         manifest(exe)
     smoke("""#include <string.h>
@@ -747,6 +747,26 @@ def sdk_headers(directory, reference='sdk54'):
         raise ValueError('Unexpected SDK digest')
     run('7z', 'x', '-osdk', 'sdk.7z', 'deps/include/' + directory + '/*')
     return Path('sdk/deps/include') / directory
+
+
+def firebird():
+    # Only MSVC import libraries are needed. Firebird supplies its runtime separately.
+    copy(sdk_headers('interbase'), INC / 'interbase')
+    for name in ['fbclient', 'ib_util']:
+        exports = Path('builds/win32/defs') / (name + '.def')
+        run('lib', '/nologo', '/machine:x64', '/name:' + name + '.dll',
+            '/def:' + str(exports), '/out:' + str(LIB / (name + '_ms.lib')))
+    Path('fb.c').write_text("""#include <windows.h>
+#include <interbase/ibase.h>
+#include <interbase/ib_util.h>
+typedef char check_status[sizeof(ISC_STATUS) == 8 && FB_API_VER == 25 ? 1 : -1];
+int main(void){char v[1024];isc_get_client_version(v);return !ib_util_malloc(16);}
+""")
+    run('cl', '/MD', '/DWIN32', 'fb.c', 'fbclient_ms.lib', 'ib_util_ms.lib')
+    machine(Path('fb.exe'))
+    imports = run('dumpbin', '/imports', 'fb.exe').lower()
+    if not all(item in imports for item in ['fbclient.dll', 'ib_util.dll', 'isc_get_client_version', 'ib_util_malloc']):
+        raise ValueError('Firebird client import mismatch')
 
 
 def ldap():
@@ -845,6 +865,7 @@ GROUPS['xmldebug'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv
 GROUPS['xml'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv')),
                  ('libxml2-2.7.8', xml), ('libxslt-1.1.27', xslt)]
 GROUPS['clients'] = [('imap-2007e', imap), ('net-snmp-5.4.2.1', snmp), ('libffi-3.0.11', ffi)]
+GROUPS['firebird'] = [('firebird-2.5.0', firebird)]
 GROUPS['pq'] = [('openssl-0.9.8zf', ssl), ('libpq-8.3.6', pq)]
 GROUPS['icu'] = [('icu4c-49.1.2', icu)]
 GROUPS['mpir53'] = [('mpir-1.3.1', mpir)]

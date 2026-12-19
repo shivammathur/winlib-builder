@@ -15,6 +15,10 @@
     "sha256": "21f200f2776652daaa3144d5496f33ff6eba532856dcb41852f46d756fe2872b",
     "url": "https://codeload.github.com/winlibs/enchant/zip/35c420ce8e0ec255948af774c4d968acd73e466a"
   },
+  "firebird-2.5.0": {
+    "sha256": "1d0118d895dd205edccd730aa212547680eba8bebd7822ed342236395ca9e39c",
+    "url": "https://codeload.github.com/FirebirdSQL/firebird/zip/b51e0e35512eb01bf3872288b63eb3e18196d71c"
+  },
   "freetype-2.4.10": {
     "sha256": "2daf66c073be91a659975902297c7dccd5a7f0388f9b90bdfebf56add2459f98",
     "url": "https://codeload.github.com/freetype/freetype/zip/refs/tags/VER-2-4-10"
