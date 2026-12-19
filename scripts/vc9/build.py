@@ -607,6 +607,64 @@ int main(void) {
 }""", 'vpxmt.lib')
 
 
+def sasl():
+    copy('win32/include/md5global.h', 'include/md5global.h')
+    for f in [*Path('include').glob('*.h'), Path('include/makemd5.c')]:
+        if f.exists():
+            copy(f, INC / 'sasl' / f.name)
+    os.chdir('lib')
+    files = ('auxprop.c canonusr.c checkpw.c client.c common.c config.c external.c md5.c saslutil.c '
+             'server.c seterror.c windlopen.c getsubopt.c ../plugins/plugin_common.c')
+    flags = ['/I../win32/include', '/I.', '/I../include', '/I../plugins', '/DNEED_GETOPT', '/DTARGET_WIN_SYSTEM=51',
+             '/D_WINDOWS', '/D_MBCS', '/D_USRDLL', '/DLIBSASL_EXPORTS']
+    shared('libsasl', objects('sasl', files, flags), 'ws2_32.lib', 'advapi32.lib', 'user32.lib', 'kernel32.lib')
+    smoke("""#include <sasl/sasl.h>
+int main(void) {int a,b,c; const char *id=0,*v=0;int patch;
+sasl_version_info(&id,&v,&a,&b,&c,&patch);return a!=2||b!=1||c!=23;}""", 'libsasl.lib')
+
+
+def ldap():
+    # Recover only the PHP SDK's Windows configuration headers. Never use its x86 objects or libraries.
+    ref = SOURCES['sdk54']
+    run('curl.exe', '-fsSL', '--retry', '2', '--max-time', '180', ref['url'], '-o', 'sdk.7z')
+    if sha(Path('sdk.7z')) != ref['sha256']:
+        raise ValueError('Unexpected SDK digest')
+    run('7z', 'x', '-osdk', 'sdk.7z', 'deps/include/openldap/*')
+    include = Path('sdk/deps/include/openldap')
+    for name in ['portable.h', 'lber_types.h', 'ldap_features.h', 'ldap_config.h']:
+        s = (include / name).read_text(encoding='latin1')
+        s = s.replace('LBER_SOCKET_T int', 'LBER_SOCKET_T __int64').replace('20319', '20342')
+        s = s.replace('LDAP_VENDOR_VERSION_PATCH 19', 'LDAP_VENDOR_VERSION_PATCH 42')
+        for key in ['HAVE_STDINT_H', 'HAVE_INTTYPES_H']:
+            s = s.replace('#define ' + key + ' 1', '#undef ' + key)
+        Path('include', name).write_text(s, encoding='latin1')
+    for f in include.rglob('*'):
+        if f.is_file():
+            rel = f.relative_to(include)
+            src = Path('include') / rel
+            if src.is_file():
+                copy(src, INC / 'openldap' / rel)
+    flags = ['/Iinclude', '/I' + str(INC / 'sasl'), '/D_CONSOLE', '/DHAVE_CYRUS_SASL',
+             '/DHAVE_SASL_SASL_H', '/DHAVE_SASL_VERSION', '/D_WIN32_WINNT=0x0600']
+    sources = {'lber': 'bprint debug decode encode io memory nt_err options sockbuf',
+               'ldap': 'abandon add addentry bind cancel charray compare controls cyrus delete dnssrv error '
+                       'extended filter free getattr getdn getentry getvalues init kbind messages modify modrdn '
+                       'open options os-ip passwd print references request result sasl sbind schema search sort '
+                       'sortctrl string tls unbind url utf-8 utf-8-conv util-int vlvctrl whoami'}
+    for part, stems in sources.items():
+        files = [Path('libraries/lib' + part) / (name + '.c') for name in stems.split()]
+        for suffix in ['', '_debug']:
+            name = 'o' + part + '32_a' + suffix
+            static(name, objects(name, files, flags, bool(suffix)))
+    smoke("""#include <windows.h>
+#include <ldap.h>
+int main(void) {LDAPURLDesc *url=0;
+if(ldap_url_parse("ldap://localhost/dc=test",&url)) return 1;
+ldap_free_urldesc(url);return sizeof(ber_socket_t)!=8;}""",
+          'oldap32_a.lib olber32_a.lib libsasl.lib libeay32.lib ssleay32.lib ws2_32.lib advapi32.lib user32.lib',
+          ['/I' + str(INC / 'openldap')])
+
+
 GROUPS = {'base': [('zlib-1.2.7', zlib), ('libbz2-1.0.6', bzip), ('dirent-20080629', dirent), ('libjpeg-8d', jpeg)]}
 
 
@@ -635,6 +693,9 @@ GROUPS['spelling'] = [('zlib-1.2.7', zlib), ('libiconv-1.14', lambda: gnu('iconv
 
 
 GROUPS['vpx'] = [('libvpx-0.9.2', vpx)]
+
+
+GROUPS['ldap'] = [('cyrus-sasl-2.1.23', sasl), ('openssl-0.9.8zf', ssl), ('openldap-2.3.42', ldap)]
 
 
 def inventory():

@@ -11,6 +11,10 @@
     "sha256": "f08365159b3bb8f1b9df45102dcc0c1b3a6cb600bc703bbe9593495dc66a7d8f",
     "url": "https://codeload.github.com/shivammathur/php-builder-windows/zip/757a65591ab8048dcb4ce6f71d28c1384225c5d7"
   },
+  "cyrus-sasl-2.1.23": {
+    "sha256": "ee463586f233a27d19ad922c8f321241558646a6c64b46c438cd58d37a9e69f5",
+    "url": "https://archive.debian.org/debian/pool/main/c/cyrus-sasl2/cyrus-sasl2_2.1.23.dfsg1.orig.tar.gz"
+  },
   "dirent-20080629": {
     "sha256": "05dfc6f1de95bac9f5a278db006135c54a937a8f2cf399c91468b9b794440ab0",
     "url": "https://codeload.github.com/winlibs/dirent/zip/598f8c367ad6382ef60360346e6eb4076354f048"
@@ -134,6 +138,10 @@
   "sdk": {
     "sha256": "8d202f7b8b7db87fd71aa7c4a1c757fcb3f6ca49e8b3f4b742c299d6c6fffb48",
     "url": "https://codeload.github.com/php/php-sdk-binary-tools/zip/a05a0b4713671f0939dde9759659f76e808f6578"
+  },
+  "sdk54": {
+    "sha256": "3ce5eb6cfb0ead22449af7b9d656728ee7e2bee95174ff18dc2e703cdf34cc42",
+    "url": "https://downloads.php.net/~windows/php-sdk/archives/deps-5.4-vc9-x86_2015-05.7z"
   },
   "zlib-1.2.7": {
     "sha256": "a8fa3e9b9a6c32d97488c79df3513b5cf3a7db4b6d06e28e702ef504744597ba",
